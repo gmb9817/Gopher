@@ -1,0 +1,16 @@
+/bin/
+/dist/
+/run/
+/cache/
+*.exe
+*.test
+*.out
+*.prof
+*.jar
+!bridge/gradle/wrapper/gradle-wrapper.jar
+.gradle/
+build/
+.idea/
+.vscode/
+*.iml
+hs_err_pid*.log
