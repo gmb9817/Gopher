@@ -9,7 +9,7 @@ import (
 )
 
 // Schema identifies the IDL both sides were generated from.
-const Schema uint64 = 0xf1a5ebc374a73b95
+const Schema uint64 = 0x4779364ff2983b82
 
 func writeErr(res *msg.Writer, v plugapi.Err) { res.U8(uint8(v)) }
 func readErr(args *msg.Reader) plugapi.Err    { return plugapi.Err(args.Enum(7)) }
@@ -2943,7 +2943,7 @@ func (c Client) Generator(key string, name string, wanted string) (*string, erro
 	return ret, c.T.End(args)
 }
 
-var events = [192]Event{
+var events = [209]Event{
 	1:   {Name: "PlayerJoin", Async: false, write: eventPlayerJoin, read: answerPlayerJoin},
 	2:   {Name: "PlayerQuit", Async: false, write: eventPlayerQuit, read: answerPlayerQuit},
 	3:   {Name: "PlayerInteract", Async: false, write: eventPlayerInteract, read: answerPlayerInteract},
@@ -3064,6 +3064,8 @@ var events = [192]Event{
 	189: {Name: "PlayerVelocity", Async: false, write: eventPlayerVelocity, read: answerPlayerVelocity},
 	190: {Name: "SpawnerSpawn", Async: false, write: eventSpawnerSpawn, read: answerSpawnerSpawn},
 	191: {Name: "BlockCook", Async: false, write: eventBlockCook, read: answerBlockCook},
+	207: {Name: "FireworkExplode", Async: false, write: eventFireworkExplode, read: answerFireworkExplode},
+	208: {Name: "PlayerElytraBoost", Async: false, write: eventPlayerElytraBoost, read: answerPlayerElytraBoost},
 }
 
 func eventPlayerJoin(res *msg.Writer, ev event.Event) bool {
@@ -5929,6 +5931,48 @@ func answerBlockCook(args *msg.Reader, ev event.Event) error {
 	next := *e
 	if changed&0x1 != 0 {
 		next.Result = args.Item()
+	}
+	err := args.End()
+	if err == nil {
+		*e = next
+	}
+	e.Cancelled = changed>>31 != 0
+	return err
+}
+
+func eventFireworkExplode(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.FireworkExplode)
+	if !ok {
+		return false
+	}
+	res.I32(e.ID)
+	return true
+}
+
+func answerFireworkExplode(args *msg.Reader, ev event.Event) error {
+	ev.(*event.FireworkExplode).Cancelled = args.Mask(0x80000000) != 0
+	return args.End()
+}
+
+func eventPlayerElytraBoost(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.PlayerElytraBoost)
+	if !ok {
+		return false
+	}
+	res.I32(e.P)
+	res.I32(e.ID)
+	res.Item(e.It)
+	res.U8(e.Hand)
+	res.Bool(e.Consume)
+	return true
+}
+
+func answerPlayerElytraBoost(args *msg.Reader, ev event.Event) error {
+	changed := args.Mask(0x80000001)
+	e := ev.(*event.PlayerElytraBoost)
+	next := *e
+	if changed&0x1 != 0 {
+		next.Consume = args.Bool()
 	}
 	err := args.End()
 	if err == nil {

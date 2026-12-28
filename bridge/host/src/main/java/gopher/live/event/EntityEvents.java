@@ -1,5 +1,6 @@
 package gopher.live.event;
 
+import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
 import com.google.common.base.Function;
 import gopher.gen.Blast;
 import gopher.gen.Bolt;
@@ -29,6 +30,7 @@ import org.bukkit.block.TrialSpawner;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LightningStrike;
@@ -64,6 +66,7 @@ import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
+import org.bukkit.event.entity.FireworkExplodeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
@@ -129,6 +132,8 @@ final class EntityEvents {
         bridge.on(Events.VehicleMove.NUMBER, EntityEvents::vehicleMoved, VehicleMoveEvent.class);
         bridge.on(Events.EntityPortal.NUMBER, EntityEvents::ported, EntityPortalEvent.class, EntityTeleportEvent.class);
         bridge.on(Events.ExplosionPrime.NUMBER, EntityEvents::primed, ExplosionPrimeEvent.class);
+        bridge.on(Events.FireworkExplode.NUMBER, EntityEvents::burst, FireworkExplodeEvent.class);
+        bridge.on(Events.PlayerElytraBoost.NUMBER, EntityEvents::boosted, PlayerElytraBoostEvent.class);
         bridge.on(Events.VehicleEnter.NUMBER, EntityEvents::boarded, VehicleEnterEvent.class, VehicleExitEvent.class,
                 EntityMountEvent.class, EntityDismountEvent.class);
         bridge.on(Events.EntityResurrect.NUMBER, EntityEvents::revived, EntityResurrectEvent.class);
@@ -433,6 +438,20 @@ final class EntityEvents {
         }
         if (EventBridge.hasListener(e.exit() ? EntityDismountEvent.getHandlerList() : EntityMountEvent.getHandlerList())) {
             EventBridge.call(e, e.exit() ? new EntityDismountEvent(rider, mount) : new EntityMountEvent(rider, mount));
+        }
+    }
+
+    private static void burst(Events.FireworkExplode e) {
+        EventBridge.call(e, new FireworkExplodeEvent(Wire.entity(e.id(), Firework.class)));
+    }
+
+    private static void boosted(Events.PlayerElytraBoost e) {
+        PlayerElytraBoostEvent event = new PlayerElytraBoostEvent(Wire.entity(e.p(), Player.class), Wire.item(e.it()),
+                Wire.entity(e.id(), Firework.class), Wire.hand(e.hand()));
+        event.setShouldConsume(e.consume());
+        EventBridge.call(e, event);
+        if (event.shouldConsume() != e.consume()) {
+            e.consume(event.shouldConsume());
         }
     }
 

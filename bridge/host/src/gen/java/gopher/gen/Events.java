@@ -131,6 +131,8 @@ public final class Events {
             case 189 -> new PlayerVelocity(in);
             case 190 -> new SpawnerSpawn(in);
             case 191 -> new BlockCook(in);
+            case 207 -> new FireworkExplode(in);
+            case 208 -> new PlayerElytraBoost(in);
             default -> throw new IllegalArgumentException("unknown event " + number);
         };
         in.end();
@@ -5505,6 +5507,74 @@ public final class Events {
         void body(Out out) {
             if ((changed & 0x1) != 0) {
                 out.item(this.result);
+            }
+        }
+    }
+
+    public static final class FireworkExplode extends Event {
+        public static final int NUMBER = 207;
+        private final int id;
+
+        FireworkExplode(In in) {
+            super(NUMBER, true);
+            this.id = in.i32();
+        }
+
+        public int id() {
+            return this.id;
+        }
+
+        @Override
+        void body(Out out) {
+        }
+    }
+
+    public static final class PlayerElytraBoost extends Event {
+        public static final int NUMBER = 208;
+        private final int p;
+        private final int id;
+        private final Item it;
+        private final int hand;
+        private boolean consume;
+
+        PlayerElytraBoost(In in) {
+            super(NUMBER, true);
+            this.p = in.i32();
+            this.id = in.i32();
+            this.it = in.item();
+            this.hand = in.u8();
+            this.consume = in.bool();
+        }
+
+        public int p() {
+            return this.p;
+        }
+
+        public int id() {
+            return this.id;
+        }
+
+        public Item it() {
+            return this.it;
+        }
+
+        public int hand() {
+            return this.hand;
+        }
+
+        public boolean consume() {
+            return this.consume;
+        }
+
+        public void consume(boolean v) {
+            this.consume = v;
+            changed |= 0x1;
+        }
+
+        @Override
+        void body(Out out) {
+            if ((changed & 0x1) != 0) {
+                out.bool(this.consume);
             }
         }
     }

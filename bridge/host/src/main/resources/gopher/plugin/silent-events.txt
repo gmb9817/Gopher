@@ -41,7 +41,6 @@ com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent
 com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent
 com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent
 com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent
-com.destroystokyo.paper.event.player.PlayerElytraBoostEvent
 com.destroystokyo.paper.event.player.PlayerHandshakeEvent
 com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent
 com.destroystokyo.paper.event.player.PlayerReadyArrowEvent
@@ -193,7 +192,6 @@ org.bukkit.event.entity.EntityRemoveEvent
 org.bukkit.event.entity.EntitySpellCastEvent
 org.bukkit.event.entity.EntityTameEvent
 org.bukkit.event.entity.EntityUnleashEvent
-org.bukkit.event.entity.FireworkExplodeEvent
 org.bukkit.event.entity.HorseJumpEvent
 org.bukkit.event.entity.PigZapEvent
 org.bukkit.event.entity.PigZombieAngerEvent

@@ -362,6 +362,27 @@ func (b beings) Cracking(e, by *entity.Entity, points *float32) bool {
 	return !x.Cancelled
 }
 
+func (b beings) Blasting(rocket *entity.Entity) bool {
+	if !b.bus.Wants(event.KindFireworkExplode) {
+		return true
+	}
+	x := event.FireworkExplode{ID: idOf(rocket)}
+	b.bus.Fire(&x)
+	return !x.Cancelled
+}
+
+func (b beings) Boosting(p *entities.Player, rocket *entity.Entity, st item.Stack, off bool, uses *bool) bool {
+	if !b.bus.Wants(event.KindPlayerElytraBoost) {
+		return true
+	}
+	return b.introducing(rocket, func() bool {
+		x := event.PlayerElytraBoost{P: idOf(p.Entity), ID: idOf(rocket), It: st, Hand: handOf(off), Consume: *uses}
+		b.bus.Fire(&x)
+		*uses = x.Consume
+		return !x.Cancelled
+	})
+}
+
 func (b beings) Rolls() bool { return b.bus.Wants(event.KindVehicleMove) }
 
 func (b beings) Rolled(e *entity.Entity, from entity.Body) {
