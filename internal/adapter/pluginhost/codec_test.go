@@ -34,6 +34,7 @@ var everyEvent = []event.Event{
 	&event.PlayerToggle{}, &event.VehicleMove{}, &event.UnknownCommand{}, &event.ServerListPing{}, &event.BlockRedstone{}, &event.EntityPortal{},
 	&event.FireworkExplode{}, &event.PlayerElytraBoost{},
 	&event.ExplosionPrime{}, &event.PrepareAnvil{}, &event.VehicleEnter{}, &event.LightningStrike{}, &event.PlayerCustomClick{}, &event.WorldSave{}, &event.ChunkGenerate{}, &event.EntityResurrect{},
+	&event.PlayerFrameChange{}, &event.PlayerArmorStand{}, &event.EntityLeash{}, &event.EntityUnleash{},
 	&event.PlayerSettings{}, &event.PlayerChunk{}, &event.Shatter{}, &event.EntityShear{}, &event.Animal{}, &event.EntityTransform{},
 	&event.VehicleDestroy{}, &event.EntityPlace{}, &event.ItemWear{}, &event.PlayerExperience{}, &event.EntityEffect{}, &event.Cloud{}, &event.Weather{},
 	&event.PrepareResult{}, &event.Enchant{}, &event.PlayerSwing{}, &event.ItemFate{}, &event.EntityPose{}, &event.PlayerOpenSign{}, &event.Cook{},

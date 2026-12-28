@@ -9,7 +9,7 @@ import (
 )
 
 // Schema identifies the IDL both sides were generated from.
-const Schema uint64 = 0x4779364ff2983b82
+const Schema uint64 = 0x2c261377ff89270c
 
 func writeErr(res *msg.Writer, v plugapi.Err) { res.U8(uint8(v)) }
 func readErr(args *msg.Reader) plugapi.Err    { return plugapi.Err(args.Enum(7)) }
@@ -572,7 +572,7 @@ func readEnchantOffer(args *msg.Reader) (v plugapi.EnchantOffer) {
 	return v
 }
 
-var ops = [493]Op{
+var ops = [542]Op{
 	100: {Name: "server.online", Thread: Sync, Oneway: false, run: opServerOnline},
 	101: {Name: "server.offline", Thread: Sync, Oneway: false, run: opServerOffline},
 	102: {Name: "server.offlineByName", Thread: Sync, Oneway: false, run: opServerOfflineByName},
@@ -739,6 +739,8 @@ var ops = [493]Op{
 	490: {Name: "block.edit", Thread: Main, Oneway: false, run: opBlockEdit},
 	491: {Name: "block.react", Thread: Main, Oneway: false, run: opBlockReact},
 	492: {Name: "block.fit", Thread: Main, Oneway: false, run: opBlockFit},
+	540: {Name: "entity.hang", Thread: Main, Oneway: false, run: opEntityHang},
+	541: {Name: "entity.lead", Thread: Main, Oneway: false, run: opEntityLead},
 }
 
 func opServerOnline(core plugapi.Core, args *msg.Reader, res *msg.Writer) error {
@@ -2746,6 +2748,34 @@ func opBlockFit(core plugapi.Core, args *msg.Reader, res *msg.Writer) error {
 	return nil
 }
 
+func opEntityHang(core plugapi.Core, args *msg.Reader, res *msg.Writer) error {
+	id, face, variant, force := args.I32(), args.U8(), args.Str(), args.Bool()
+	if err := args.End(); err != nil {
+		return err
+	}
+	ret, err := core.EntityHang(id, face, variant, force)
+	res.Reset()
+	if err != nil {
+		return err
+	}
+	res.Bool(ret)
+	return nil
+}
+
+func opEntityLead(core plugapi.Core, args *msg.Reader, res *msg.Writer) error {
+	id, holder := args.I32(), args.I32()
+	if err := args.End(); err != nil {
+		return err
+	}
+	ret, err := core.EntityLead(id, holder)
+	res.Reset()
+	if err != nil {
+		return err
+	}
+	res.Bool(ret)
+	return nil
+}
+
 const (
 	CallBoot         uint16 = 1
 	CallLoad         uint16 = 2
@@ -3064,6 +3094,10 @@ var events = [209]Event{
 	189: {Name: "PlayerVelocity", Async: false, write: eventPlayerVelocity, read: answerPlayerVelocity},
 	190: {Name: "SpawnerSpawn", Async: false, write: eventSpawnerSpawn, read: answerSpawnerSpawn},
 	191: {Name: "BlockCook", Async: false, write: eventBlockCook, read: answerBlockCook},
+	196: {Name: "PlayerFrameChange", Async: false, write: eventPlayerFrameChange, read: answerPlayerFrameChange},
+	197: {Name: "PlayerArmorStand", Async: false, write: eventPlayerArmorStand, read: answerPlayerArmorStand},
+	198: {Name: "EntityLeash", Async: false, write: eventEntityLeash, read: answerEntityLeash},
+	199: {Name: "EntityUnleash", Async: false, write: eventEntityUnleash, read: answerEntityUnleash},
 	207: {Name: "FireworkExplode", Async: false, write: eventFireworkExplode, read: answerFireworkExplode},
 	208: {Name: "PlayerElytraBoost", Async: false, write: eventPlayerElytraBoost, read: answerPlayerElytraBoost},
 }
@@ -3417,6 +3451,7 @@ func eventEntityDamage(res *msg.Writer, ev event.Event) bool {
 	res.I32(e.By)
 	res.I32(e.Direct)
 	res.Pos(e.Block)
+	res.Bool(e.Refused)
 	res.F64(e.Damage)
 	writeList(res, e.Parts, (*msg.Writer).F64)
 	return true
@@ -4628,6 +4663,7 @@ func eventHangingPlace(res *msg.Writer, ev event.Event) bool {
 	res.I32(e.ID)
 	res.Pos(e.Block)
 	res.U8(e.Face)
+	res.U8(e.Hand)
 	res.Item(e.It)
 	return true
 }
@@ -5931,6 +5967,97 @@ func answerBlockCook(args *msg.Reader, ev event.Event) error {
 	next := *e
 	if changed&0x1 != 0 {
 		next.Result = args.Item()
+	}
+	err := args.End()
+	if err == nil {
+		*e = next
+	}
+	e.Cancelled = changed>>31 != 0
+	return err
+}
+
+func eventPlayerFrameChange(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.PlayerFrameChange)
+	if !ok {
+		return false
+	}
+	res.I32(e.P)
+	res.I32(e.ID)
+	res.Item(e.It)
+	res.U8(e.What)
+	return true
+}
+
+func answerPlayerFrameChange(args *msg.Reader, ev event.Event) error {
+	changed := args.Mask(0x80000001)
+	e := ev.(*event.PlayerFrameChange)
+	next := *e
+	if changed&0x1 != 0 {
+		next.It = args.Item()
+	}
+	err := args.End()
+	if err == nil {
+		*e = next
+	}
+	e.Cancelled = changed>>31 != 0
+	return err
+}
+
+func eventPlayerArmorStand(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.PlayerArmorStand)
+	if !ok {
+		return false
+	}
+	res.I32(e.P)
+	res.I32(e.ID)
+	res.Item(e.Held)
+	res.Item(e.Worn)
+	res.U8(e.Slot)
+	res.U8(e.Hand)
+	return true
+}
+
+func answerPlayerArmorStand(args *msg.Reader, ev event.Event) error {
+	ev.(*event.PlayerArmorStand).Cancelled = args.Mask(0x80000000) != 0
+	return args.End()
+}
+
+func eventEntityLeash(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.EntityLeash)
+	if !ok {
+		return false
+	}
+	res.I32(e.ID)
+	res.I32(e.Holder)
+	res.I32(e.P)
+	res.U8(e.Hand)
+	return true
+}
+
+func answerEntityLeash(args *msg.Reader, ev event.Event) error {
+	ev.(*event.EntityLeash).Cancelled = args.Mask(0x80000000) != 0
+	return args.End()
+}
+
+func eventEntityUnleash(res *msg.Writer, ev event.Event) bool {
+	e, ok := ev.(*event.EntityUnleash)
+	if !ok {
+		return false
+	}
+	res.I32(e.ID)
+	res.I32(e.P)
+	res.Str(e.Reason)
+	res.U8(e.Hand)
+	res.Bool(e.Drop)
+	return true
+}
+
+func answerEntityUnleash(args *msg.Reader, ev event.Event) error {
+	changed := args.Mask(0x80000001)
+	e := ev.(*event.EntityUnleash)
+	next := *e
+	if changed&0x1 != 0 {
+		next.Drop = args.Bool()
 	}
 	err := args.End()
 	if err == nil {

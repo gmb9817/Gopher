@@ -32,6 +32,8 @@ func (s *Entities) Dispense(kind string, d Dispenser) (left item.Stack, ok bool)
 		return used, s.Spawn(d.Level, s.data.Items[d.Item.Item].Entity, middle(front), Dispensed) != nil
 	case "place_boat":
 		return used, s.dispenseBoat(d, front)
+	case "place_armor_stand":
+		return used, s.dispenseStand(d, front)
 	case "place_minecart":
 		return used, s.dispenseCart(d, front)
 	case "equip":
@@ -141,6 +143,14 @@ func (s *Entities) dispenseArmor(d Dispenser, front geom.BlockPos) bool {
 				continue
 			}
 			p.Inventory.Set(slot, one)
+			return true
+		}
+		if x, ok := e.Logic.(*Stand); ok {
+			disabled, _ := e.Extra.Int32("DisabledSlots")
+			if x.Gear[gear].Count > 0 || disabled>>disabledBits[gear]&1 != 0 {
+				continue
+			}
+			s.wear(e, l, uint8(gear), one)
 			return true
 		}
 		if m, ok := e.Logic.(*Mob); !ok || l.Gear[gear].Count > 0 || !limited && (m.kind == nil || !s.Types.Info(e.Type).Is("Monster")) {

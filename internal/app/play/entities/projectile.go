@@ -340,7 +340,9 @@ func hittable(e *entity.Entity) bool {
 		return l.Mode != Spectator && !l.Dead()
 	case *Mob:
 		return !l.Dead()
-	case *Cart, *Boat:
+	case *Stand:
+		return !l.Dead() && l.eyes > 0 // no marker
+	case *Cart, *Boat, *Hanging, *Knot:
 		return true
 	case *Projectile:
 		return l.flight.large

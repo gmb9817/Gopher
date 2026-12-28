@@ -111,8 +111,8 @@ func (s *Entities) deflect(p *Player, e *entity.Entity, x *Projectile) bool {
 	if !s.data.Tagged(entityTypes, "minecraft:redirectable_projectile", e.Type) {
 		return false
 	}
-	h := Hit{Source{Type: s.Damage(playerAttack).Type, By: p.Entity}, float32(p.Value(s.known.attackDamage))}
-	if !s.env.Listener.Hurting(e, &h) || !alive(e) || !alive(p.Entity) {
+	h := Hit{Source: Source{Type: s.Damage(playerAttack).Type, By: p.Entity}, Amount: float32(p.Value(s.known.attackDamage))}
+	if !s.env.Listener.Hurting(e, &h) || h.Refused || !alive(e) || !alive(p.Entity) {
 		return false
 	}
 	x.shooter, x.Owner, x.away, x.Push = p.ID, p.UUID, false, x.flight.push

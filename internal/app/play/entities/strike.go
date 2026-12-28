@@ -154,6 +154,8 @@ func (s *Entities) Attack(p *Player, e *entity.Entity) bool {
 	switch x := e.Logic.(type) {
 	case thing:
 		return false
+	case *Hanging, *Knot:
+		return s.Hurt(e, Source{Type: s.Damage(playerAttack).Type, By: p.Entity}, 0)
 	case *Projectile:
 		return s.deflect(p, e, x)
 	}
@@ -217,7 +219,7 @@ func (s *Entities) sweepAside(p *Player, e *entity.Entity, src Source, damage fl
 	r := s.roomOf(p.Entity)
 	var near []*entity.Entity
 	r.ents.InBox(entity.Grow(e.Body.Box(), sweepSide, sweepUp, sweepSide), func(o *entity.Entity) bool {
-		if o != e && o != p.Entity && LivingOf(o) != nil && between(o.Body.Pos, p.Body.Pos) < sweepReach {
+		if o != e && o != p.Entity && LivingOf(o) != nil && hittable(o) && between(o.Body.Pos, p.Body.Pos) < sweepReach {
 			near = append(near, o)
 		}
 		return true

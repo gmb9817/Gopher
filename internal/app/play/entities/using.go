@@ -649,7 +649,7 @@ func shrunk(st item.Stack) item.Stack {
 
 // --- entities out of items ----------------------------------------------------------------------------------------------
 
-// UseOn lets a player use what it holds on the side of a block: eggs hatch there, minecarts stand on rails, and rockets start.
+// UseOn lets a player use what it holds on the side of a block: eggs hatch there, frames hang, minecarts stand on rails, and rockets start.
 func (s *Entities) UseOn(p *Player, off bool, at geom.BlockPos, side geom.Face, cursor [3]float32) bool {
 	slot := p.slot(off)
 	st := p.Inventory.Get(slot)
@@ -661,7 +661,7 @@ func (s *Entities) UseOn(p *Player, off bool, at geom.BlockPos, side geom.Face, 
 	if !ok {
 		return false
 	}
-	if kind := s.data.Items[st.Item].Entity; kind != registry.None {
+	if kind := s.data.Items[st.Item].Entity; kind != registry.None && s.isMob(kind) {
 		if s.data.States[state].Collision != 0 {
 			at = beside(at, side)
 		}
@@ -670,6 +670,9 @@ func (s *Entities) UseOn(p *Player, off bool, at geom.BlockPos, side geom.Face, 
 		}
 		p.use(slot, st)
 		return true
+	}
+	if s.isItem(st, "minecraft:lead") {
+		return s.Tie(p, at, off)
 	}
 	if s.isItem(st, rocketItem) {
 		spot := geom.Vec3{X: float64(at.X), Y: float64(at.Y), Z: float64(at.Z)}
@@ -685,7 +688,15 @@ func (s *Entities) UseOn(p *Player, off bool, at geom.BlockPos, side geom.Face, 
 		return true
 	}
 	kind := s.Types.ID(s.data.Items[st.Item].Key)
-	if kind == registry.None || !s.Types.Info(kind).Is("AbstractMinecart") || s.tracks[state] == nil {
+	if kind == registry.None {
+		return false
+	}
+	switch info := s.Types.Info(kind); {
+	case info.Is("HangingEntity"):
+		return s.putUp(p, slot, off, kind, st, at, side)
+	case s.isStand(kind):
+		return s.putStand(p, slot, off, kind, st, at, side)
+	case !info.Is("AbstractMinecart") || s.tracks[state] == nil:
 		return false
 	}
 	spot := middle(at)

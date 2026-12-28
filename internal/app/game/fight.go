@@ -42,6 +42,8 @@ func (w ground) Change(l *tick.Level, at geom.BlockPos, to registry.State) bool 
 	return w.blocks.Set(l, at, to, true)
 }
 
+func (w ground) Measured(l *tick.Level, at geom.BlockPos) { w.blocks.Measured(l, at) }
+
 func (w ground) Explode(l *tick.Level, at geom.Vec3, power float32, fire, spares bool, source *entity.Entity) {
 	w.blocks.Explode(l, blocks.Explosion{At: at, Power: power, Fire: fire, Spares: spares, Source: source})
 }
@@ -111,7 +113,7 @@ func (g *Game) part(p *entities.Player) {
 
 func (g *Game) attack(p *person, m in.Attack) {
 	p.busy = g.thisTick()
-	if e := p.session.Level().Ents.ByID(entity.ID(m.Entity)); e != nil {
+	if e := p.session.Level().Ents.ByID(entity.ID(m.Entity)); e != nil && !p.session.Viewer().Hides(e.UUID) {
 		g.entities.Attack(p.body, e)
 	}
 }
@@ -119,7 +121,7 @@ func (g *Game) attack(p *person, m in.Attack) {
 // meet lets a player use an entity, once the plugins have had their say.
 func (g *Game) meet(p *person, m in.Interact) {
 	e := p.session.Level().Ents.ByID(entity.ID(m.Entity))
-	if p.busy = g.thisTick(); e == nil || e == p.body.Entity || p.Spectator() || !g.entities.Reaches(p.body, e) {
+	if p.busy = g.thisTick(); e == nil || e == p.body.Entity || p.Spectator() || !g.entities.Reaches(p.body, e) || p.session.Viewer().Hides(e.UUID) {
 		return
 	}
 	if g.api != nil && !g.api.Meeting(p.body, e, m) {
