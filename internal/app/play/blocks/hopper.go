@@ -9,9 +9,6 @@ import (
 	"github.com/sirin-interact/gopher/internal/domain/registry"
 )
 
-// hopperPause is how many ticks a hopper waits after it moved something.
-const hopperPause = 8
-
 func placedHopper(l *level, p pos, s, old state, _ bool) {
 	if l.kind(s) != l.kind(old) {
 		updateHopper(l, p, s, registry.None, false)
@@ -44,7 +41,9 @@ func runHopper(l *level, p pos, s state, e blockEntity) {
 		moved = l.pull(block.Next(p, geom.Up), block.Placed(suction, p), own, l.place(p, s)) || moved
 	}
 	if moved {
-		d.cooldown = hopperPause
+		d.cooldown = l.settings.HopperPause
+	} else if l.settings.HopperCheck > 1 {
+		d.cooldown = l.settings.HopperCheck
 	}
 }
 
@@ -81,9 +80,9 @@ func (l *level) push(p pos, s state, own []Port) bool {
 	if !l.moveOne(own, l.place(p, s), to, whose, false) {
 		return false
 	}
-	if next != nil && next.cooldown <= hopperPause {
+	if next != nil && next.cooldown <= l.settings.HopperPause {
 		// A chain of hoppers keeps its pace, whichever of them ticks first.
-		next.cooldown = hopperPause
+		next.cooldown = l.settings.HopperPause
 		if next.ticked >= l.world.Time {
 			next.cooldown--
 		}
@@ -193,6 +192,6 @@ func insideHopper(l *level, p pos, s state, e being) {
 		return
 	}
 	if l.collect(l.place(p, s), allPorts(nil, d.Inventory, nil), e) {
-		d.cooldown = hopperPause
+		d.cooldown = l.settings.HopperPause
 	}
 }
