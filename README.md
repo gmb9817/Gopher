@@ -20,9 +20,9 @@
 
 > [!IMPORTANT]
 > **Early development.** Do not use it for a world you care about yet.
-> The server runs Minecraft 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 with flat worlds. Plugins do not load yet.
+> The server runs Minecraft 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 with flat worlds. Plugins that need Minecraft's own classes do not load.
 
-Gopher keeps the world, players and network in Go and will run existing Bukkit, Spigot and Paper plugin jars in a separate Java process.
+Gopher keeps the world, players and network in Go and runs existing Bukkit, Spigot and Paper plugin jars in a separate Java process.
 
 ## Try the server
 
@@ -41,6 +41,18 @@ Gopher runs the version that saved the world. A new world is for 26.4.1 unless y
 Worlds are not converted between versions yet.
 
 Gopher reads the configuration files of an existing Paper folder. Run `gopher --help` for all options.
+
+### Plugins
+
+The Java part has to be inside the server. Build it with JDK 25, and then the server with the tag `release`.
+
+```sh
+(cd bridge && ./gradlew :host:jar)
+cp bridge/host/build/libs/gopher-host.jar cmd/gopher/
+go build -tags release ./cmd/gopher
+```
+
+Put the jars into `plugins`. The first start downloads the Paper API and its libraries. The log says for every plugin how well it fits.
 
 ## Build and test
 
