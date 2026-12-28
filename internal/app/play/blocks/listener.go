@@ -67,7 +67,7 @@ type Listener interface {
 	// enchantments. It returns those that are lost.
 	Wearing(p Player, off bool, usual, points int32) int32
 	// Signing is asked before a player gets to write on a sign.
-	Signing(p Player, at Place, front, placed bool) bool
+	Signing(p Player, at Place, front bool, why string) bool
 	// Pouring is asked before a cauldron fills up or gets emptier. by is nil when nobody does it.
 	Pouring(at Place, to *registry.State, why Pour, by *entity.Entity) bool
 	// Opening is asked before a nether portal appears.
@@ -183,7 +183,7 @@ func (Quiet) Collecting(Place, *entity.Entity) bool                           { 
 func (Quiet) Cooking(Place, item.Stack, *item.Stack, key.Key) bool            { return true }
 func (Quiet) Dispensing(Place, *item.Stack, *geom.Vec3) bool                  { return true }
 func (Quiet) Wearing(_ Player, _ bool, _, points int32) int32                 { return points }
-func (Quiet) Signing(Player, Place, bool, bool) bool                          { return true }
+func (Quiet) Signing(Player, Place, bool, string) bool                        { return true }
 func (Quiet) Pouring(Place, *registry.State, Pour, *entity.Entity) bool       { return true }
 func (Quiet) Opening(*tick.Level, *entity.Entity, bool, *[]Change) bool       { return true }
 func (Quiet) Working(Place) Worker                                            { return nil }
