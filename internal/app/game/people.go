@@ -43,11 +43,12 @@ type person struct {
 	click    click
 	curtain  curtain
 	tally    *tally
-	gauges   gauges    // as boards show them
-	measured bool      // gauges have been read
-	bed      *berth    // nil while it is up
-	busy     uint64    // tick in which the player last did something to a block or with an item
-	counted  uint64    // tick in which its client last got the statistics
+	gauges   gauges // as boards show them
+	measured bool   // gauges have been read
+	bed      *berth // nil while it is up
+	busy     uint64 // tick in which the player last did something to a block or with an item
+	counted  uint64 // tick in which its client last got the statistics
+	camera   camera
 	swings   [2]uint64 // until when the main and the other arm swing
 }
 
@@ -354,6 +355,7 @@ func (g *Game) handle() {
 	on(g, g.chooseMode)
 	on(g, g.chooseDifficulty)
 	on(g, g.visit)
+	on(g, g.spectate)
 	on(g, g.showBlockData)
 	on(g, g.showEntityData)
 	on(g, g.pickEntity)
@@ -366,6 +368,7 @@ func (g *Game) handle() {
 	on(g, g.editCart)
 	on(g, g.editStructure)
 	on(g, g.editJigsaw)
+	on(g, g.growJigsaw)
 	on(g, g.editTest)
 	if g.api != nil {
 		session.Handle(g.sessions, func(s *session.Player, m in.ClickAction) { g.api.Clicked(g.personOf(s.Body()).body, m) })

@@ -107,11 +107,14 @@ func New(env Env) *Service {
 
 // Load reads the progress of a player who is about to join, and takes it out of saved. saved is nil for somebody new.
 func (s *Service) Load(p *entities.Player, saved *nbt.Compound) {
-	t := s.tree
-	st := &state{p: p, met: make([]int64, len(t.criteria)), queued: map[int32]bool{}, done: make([]bool, t.slots), lacks: make([]int, t.slots), open: slices.Clone(t.open)}
+	st := s.stateOf(p, s.tree)
 	s.players[p.ID] = st
 	s.loadAdvancements(st, saved)
 	s.loadRecipes(st, saved)
+}
+
+func (*Service) stateOf(p *entities.Player, t *tree) *state {
+	return &state{p: p, met: make([]int64, len(t.criteria)), queued: map[int32]bool{}, done: make([]bool, t.slots), lacks: make([]int, t.slots), open: slices.Clone(t.open)}
 }
 
 // Join tells the client everything. The player is in the world, and screen is its own for as long as it plays.

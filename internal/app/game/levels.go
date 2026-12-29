@@ -106,7 +106,11 @@ func (s *levels) Open(ctx context.Context) (*port.LevelInfo, error) {
 		return nil, err
 	}
 	g.atlas.Open(saved)
+	g.templates.open()
 	s.info = info
+	if g.packs != nil {
+		g.packs.begin()
+	}
 	return info, nil
 }
 
@@ -138,7 +142,7 @@ func (g *Game) seaLevel(l *land) int32 {
 		return flatSeaLevel
 	}
 	space, path, _ := strings.Cut(name, ":")
-	file, _ := g.data.Files("data/" + space + "/worldgen/noise_settings/" + path + ".json")
+	file, _ := g.data.File("data/" + space + "/worldgen/noise_settings/" + path + ".json")
 	var noise struct {
 		Level int32 `json:"sea_level"`
 	}

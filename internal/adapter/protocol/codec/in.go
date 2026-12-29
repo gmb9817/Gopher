@@ -199,6 +199,12 @@ func addServerbound(t *Table) {
 	t.In(774, "change_game_mode", func(d *Decoder) in.Message { return in.ChooseMode{Mode: d.Wrapped(4)} })
 	t.In(774, "change_difficulty", func(d *Decoder) in.Message { return in.ChooseDifficulty{Difficulty: d.Wrapped(4)} })
 	t.In(774, "teleport_to_entity", func(d *Decoder) in.Message { return in.Visit{Who: d.UUID()} })
+	t.In(775, "spectate_entity", func(d *Decoder) in.Message { return in.Spectate{Entity: d.VarInt(), Named: true} })
+	t.In(776, "spectate_entity", nil)
+	t.In(776, "spectator_action", func(d *Decoder) in.Message {
+		n := d.VarInt()
+		return in.Spectate{Entity: max(n-1, 0), Named: n > 0}
+	})
 	t.In(774, "block_entity_tag_query", func(d *Decoder) in.Message { return in.AskBlock{ID: d.VarInt(), Pos: d.Pos()} })
 	t.In(774, "entity_tag_query", func(d *Decoder) in.Message { return in.AskEntity{ID: d.VarInt(), Entity: d.VarInt()} })
 	t.In(774, "set_structure_block", func(d *Decoder) in.Message {
@@ -210,6 +216,9 @@ func addServerbound(t *Table) {
 	})
 	t.In(774, "set_jigsaw_block", func(d *Decoder) in.Message {
 		return in.Jigsaw{Pos: d.Pos(), Name: d.Key(), Target: d.Key(), Pool: d.Key(), Final: d.String(maxData), Joint: d.String(maxData), Selected: d.VarInt(), Placed: d.VarInt()}
+	})
+	t.In(774, "jigsaw_generate", func(d *Decoder) in.Message {
+		return in.JigsawGenerate{Pos: d.Pos(), Levels: d.VarInt(), Keeps: d.Bool()}
 	})
 	t.In(774, "set_test_block", func(d *Decoder) in.Message {
 		return in.TestBlock{Pos: d.Pos(), Mode: d.Wrapped(4), Text: d.String(maxData)}

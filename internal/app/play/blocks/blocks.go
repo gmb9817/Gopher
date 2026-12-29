@@ -61,7 +61,9 @@ type Env struct {
 	Frozen []string
 	// Feat hears of what players can be proud of. by is who or what is at work, nil for a machine. It may be nil.
 	Feat func(at Place, what Feat, by *entity.Entity, name key.Key, n int)
-	Seed uint64
+	// Structures works a structure block that got power. It may be nil.
+	Structures func(l *tick.Level, at geom.BlockPos)
+	Seed       uint64
 }
 
 type Logger interface {
@@ -98,6 +100,8 @@ type Beings interface {
 	Hatch(l *tick.Level, kind key.Key, at geom.Vec3, why string) bool
 	// Release lets one being out of a spawner when there is room for it.
 	Release(at Place, b *Brood) Birth
+	// Hang shows an item in the air that is going to fall. It is not saved. It returns nil in versions that do not have this.
+	Hang(l *tick.Level, at geom.Vec3, s item.Stack) *entity.Entity
 	// Pop drops an item somewhere inside of a block.
 	Pop(l *tick.Level, p geom.BlockPos, s item.Stack)
 	// Throw makes an item that flies.
@@ -271,6 +275,10 @@ type Blocks struct {
 	before   Cells        // buffer
 	owners   []uint16     // buffer
 
+	lays       []*laying // structures on their way into the world, the first one at work
+	laid       int       // blocks of them in this tick
+	busyLaying bool
+
 	reactions []reaction // by state
 }
 
@@ -295,6 +303,17 @@ func New(env Env) (*Blocks, error) {
 	b.learnKinds()
 	b.learnReactions()
 	return b, nil
+}
+
+// Renew follows the tags as they are now. No worker may be at work.
+func (b *Blocks) Renew() {
+	b.shapes.Renew()
+	b.findTags()
+	b.learnNoises()
+	b.learnSupport()
+	b.learnBeings()
+	b.snow = b.group("snow")
+	b.each((*level).learn)
 }
 
 // AddLevel makes blocks of l live. The engine must know the level already.
@@ -340,12 +359,14 @@ func (b *Blocks) Install(e Engine, workers int) {
 	e.AddSerial(tick.Resting(system{"block ticks", b.runBlockTicks}))
 	e.AddSerial(tick.Resting(system{"fluid ticks", b.runFluidTicks}))
 	e.AddSerial(system{"digging", b.advanceDigging})
+	e.AddSerial(system{"structures", b.runLays})
 	e.AddParallel(tick.RandomTicks, tick.RestingWorkers(randomTicks{b}))
 	e.AddCommit(tick.RandomTicks, tick.Resting(system{"random ticks", b.runRandomTicks}))
 	e.AddCommit(tick.BlockEvents, tick.Resting(system{"block events", b.runBlockEvents}))
 	e.AddCommit(tick.Entities, tick.Resting(system{"falling blocks", b.runBodies}))
 	e.AddCommit(tick.BlockEntities, tick.Resting(system{"block entities", b.runBlockEntities}))
 	e.AddCommit(tick.BlockEntities, tick.Resting(system{"vibrations", b.runVibrations}))
+	e.AddCommit(tick.BlockEntities, tick.Resting(system{"omens", b.runOmens}))
 }
 
 type system struct {

@@ -160,6 +160,8 @@ const (
 	KindBeaconEffect            Kind = 252
 	KindPlayerEditBook          Kind = 253
 	KindPlayerNameEntity        Kind = 254
+	KindDataRenewed             Kind = 300
+	KindPlayerSpectate          Kind = 301
 )
 
 func (c *Cancel) SetCancelled(v bool) { c.Cancelled = v }
@@ -1755,3 +1757,19 @@ type PlayerNameEntity struct { // event 254
 }
 
 func (*PlayerNameEntity) Kind() Kind { return KindPlayerNameEntity }
+
+type DataRenewed struct { // event 300
+	Files  []byte
+	Plugin bool
+}
+
+func (*DataRenewed) Kind() Kind { return KindDataRenewed }
+
+type PlayerSpectate struct { // event 301
+	Cancel
+	P   int32
+	Was int32
+	Now int32 // mut
+}
+
+func (*PlayerSpectate) Kind() Kind { return KindPlayerSpectate }

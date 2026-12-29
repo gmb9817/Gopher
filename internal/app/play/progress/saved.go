@@ -68,9 +68,12 @@ func (st *state) recall(a *advancement, saved any) {
 
 // saveAdvancements hands out compounds that are never changed again, because another goroutine writes them.
 func (s *Service) saveAdvancements(st *state, c *nbt.Compound) {
-	if s.env.Unsaved {
-		return
+	if !s.env.Unsaved {
+		c.Put(savedAdvancements, s.progressOf(st))
 	}
+}
+
+func (s *Service) progressOf(st *state) *nbt.Compound {
 	without, g := s.unsettled(st), &st.gains
 	for _, at := range without {
 		st.touch(s.tree.criteria[at].of)
@@ -90,7 +93,7 @@ func (s *Service) saveAdvancements(st *state, c *nbt.Compound) {
 			st.touch(s.tree.criteria[at].of)
 		}
 	}
-	c.Put(savedAdvancements, g.saved)
+	return g.saved
 }
 
 // unsettled returns the criteria that must be earned again if the player leaves now, because the rewards would be lost with them.

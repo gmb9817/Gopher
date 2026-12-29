@@ -250,6 +250,20 @@ type Pace struct {
 	Sprint int32
 }
 
+type Renewal struct {
+	Ticket int64
+	Done   bool
+	File   []byte
+}
+
+type PackInfo struct {
+	Name    string
+	About   text.Text
+	Own     bool
+	Enabled bool
+	Problem string
+}
+
 type Err uint8
 
 const (
@@ -1373,6 +1387,12 @@ type Core interface {
 	WorldRefills(w int32) (Refills, error)                                                                                      // op 693, sync
 	TickPace() (Pace, error)                                                                                                    // op 640, sync
 	TickChange(what uint8, v float32) (bool, error)                                                                             // op 641, sync
+	StructureGet(name string) (*[]byte, error)                                                                                  // op 700, sync
+	StructurePut(name string, file *[]byte) error                                                                               // op 701, main
+	StructureRenew(ticket int64, file []byte) (Renewal, error)                                                                  // op 702, sync
+	DataRenew(ticket int64) (Renewal, error)                                                                                    // op 703, sync
+	DataPacks(look bool) ([]PackInfo, error)                                                                                    // op 704, sync
+	DataEnable(name string, on bool) error                                                                                      // op 705, main
 }
 
 // Host is the plugin host seen from the core. Tick goroutine only.
@@ -1746,3 +1766,9 @@ func (Unsupported) ChunkSlimes(int32, int32, int32) (ret bool, err error)   { re
 func (Unsupported) WorldRefills(int32) (ret Refills, err error)             { return ret, ErrUnsupported }
 func (Unsupported) TickPace() (ret Pace, err error)                         { return ret, ErrUnsupported }
 func (Unsupported) TickChange(uint8, float32) (ret bool, err error)         { return ret, ErrUnsupported }
+func (Unsupported) StructureGet(string) (ret *[]byte, err error)            { return ret, ErrUnsupported }
+func (Unsupported) StructurePut(string, *[]byte) error                      { return ErrUnsupported }
+func (Unsupported) StructureRenew(int64, []byte) (ret Renewal, err error)   { return ret, ErrUnsupported }
+func (Unsupported) DataRenew(int64) (ret Renewal, err error)                { return ret, ErrUnsupported }
+func (Unsupported) DataPacks(bool) (ret []PackInfo, err error)              { return ret, ErrUnsupported }
+func (Unsupported) DataEnable(string, bool) error                           { return ErrUnsupported }

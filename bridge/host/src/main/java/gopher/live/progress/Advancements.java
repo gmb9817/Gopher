@@ -54,6 +54,11 @@ public final class Advancements {
         return named(Live.core().advancementList()).iterator();
     }
 
+    /** The data was read again. */
+    public void renew() {
+        known.values().forEach(HostAdvancement::renew);
+    }
+
     /** The files are those of a datapack. */
     public List<Advancement> add(Map<String, String> files) {
         List<AdvancementFile> list = new ArrayList<>(files.size());

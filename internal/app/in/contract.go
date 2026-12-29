@@ -257,6 +257,11 @@ type (
 		base
 		Who [16]byte
 	}
+	Spectate struct { // a click of a spectator
+		base
+		Entity int32
+		Named  bool // it hit an entity
+	}
 	AskBlock struct { // for the data of a block entity
 		base
 		ID  int32
@@ -285,6 +290,12 @@ type (
 		Name, Target, Pool key.Key
 		Final, Joint       string
 		Selected, Placed   int32 // priorities
+	}
+	JigsawGenerate struct { // lets the structure of a jigsaw block grow
+		base
+		Pos    geom.BlockPos
+		Levels int32
+		Keeps  bool // the jigsaw blocks stay
 	}
 	TestBlock struct {
 		base

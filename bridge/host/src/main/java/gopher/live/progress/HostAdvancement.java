@@ -41,6 +41,7 @@ public abstract class HostAdvancement implements Advancement {
     private String name;
     private NamespacedKey key;
     private volatile AdvancementInfo info;
+    private volatile boolean stale;
     private HostDisplay display;
 
     static HostAdvancement of(String name) {
@@ -54,10 +55,15 @@ public abstract class HostAdvancement implements Advancement {
         this.info = info;
     }
 
+    void renew() {
+        stale = true;
+    }
+
     /** One that is gone stays as it was seen last. */
     private AdvancementInfo info(boolean fresh) {
         AdvancementInfo known = info;
-        if (known == null || fresh) {
+        if (known == null || fresh || stale) {
+            stale = false;
             AdvancementInfo now = Live.core().advancementGet(name);
             if (now != null) {
                 info = known = now;

@@ -35,7 +35,7 @@ func (s *Service) Add(files map[key.Key][]byte) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		a.added = true
+		a.added, a.doc = true, doc
 		fresh[name] = a
 		list = append(list, a)
 	}

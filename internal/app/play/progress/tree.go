@@ -24,11 +24,12 @@ type advancement struct {
 
 	parent     *advancement
 	children   []*advancement
-	index, end int  // of itself and behind its last descendant, in tree.all
-	slot       int  // in what is kept by advancement, unlike index it never changes
-	first      int  // of its criteria, in tree.criteria
-	added      bool // by a plugin
-	removed    bool // by a plugin, so that it is not saved any more
+	index, end int    // of itself and behind its last descendant, in tree.all
+	slot       int    // in what is kept by advancement, unlike index it never changes
+	first      int    // of its criteria, in tree.criteria
+	added      bool   // by a plugin
+	removed    bool   // by a plugin, so that it is not saved any more
+	doc        []byte // of one that a plugin added
 	criteria   []criterion
 	needs      [][]int // one criterion of each group, counted from first
 	reward     reward
@@ -77,7 +78,7 @@ type reader struct {
 // tree reads all files. Those with mistakes are left out, and the error names them.
 func (r *reader) tree(disabled []string) (*tree, error) {
 	t, problems := &tree{byName: map[key.Key]*advancement{}, triggers: map[key.Key]*trigger{}}, []error(nil)
-	for _, path := range r.items.Data.Dir("data/") {
+	for _, path := range r.items.Data.List("data/") {
 		name, ok := nameOf(path)
 		if !ok || isDisabled(disabled, name) {
 			continue
@@ -86,7 +87,7 @@ func (r *reader) tree(disabled []string) (*tree, error) {
 			problems = append(problems, fmt.Errorf("%s: clients cannot read this name", path))
 			continue
 		}
-		doc, _ := r.items.Data.Files(path)
+		doc, _ := r.items.Data.File(path)
 		a, err := r.read(name, doc)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", path, err))

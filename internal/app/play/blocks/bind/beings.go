@@ -55,12 +55,7 @@ func NewBeings(d *registry.Data, ents *entities.Entities, others Others, seed ui
 		firm: d.ID("minecraft:attribute", "minecraft:explosion_knockback_resistance"), solid: make([]bool, len(d.Entities)), light: make([]bool, len(d.Entities)),
 		rand: rand.New(rand.NewPCG(seed, 1)), hush: make([]bool, len(d.Entities)), soft: make([]bool, len(d.Items)),
 	}
-	for i := range b.hush {
-		b.hush[i] = d.Tagged("minecraft:entity_type", "minecraft:dampens_vibrations", registry.ID(i))
-	}
-	for i := range b.soft {
-		b.soft[i] = d.Tagged("minecraft:item", "minecraft:dampens_vibrations", registry.ID(i))
-	}
+	b.Renew()
 	for i := range d.Entities {
 		class := d.Entities[i].Class
 		switch {
@@ -71,6 +66,16 @@ func NewBeings(d *registry.Data, ents *entities.Entities, others Others, seed ui
 		b.light[i] = class == "Bat"
 	}
 	return b
+}
+
+// Renew follows the tags as they are now.
+func (b *Beings) Renew() {
+	for i := range b.hush {
+		b.hush[i] = b.data.Tagged("minecraft:entity_type", "minecraft:dampens_vibrations", registry.ID(i))
+	}
+	for i := range b.soft {
+		b.soft[i] = b.data.Tagged("minecraft:item", "minecraft:dampens_vibrations", registry.ID(i))
+	}
 }
 
 func (b *Beings) Describe(e *entity.Entity) blocks.Being {
@@ -115,6 +120,18 @@ func (b *Beings) Spawn(l *tick.Level, kind registry.ID, at, speed geom.Vec3, log
 	e.Next = e.Body
 	if b.Ents.Enter(e, l) != nil {
 		return nil
+	}
+	return e
+}
+
+func (b *Beings) Hang(l *tick.Level, at geom.Vec3, s item.Stack) *entity.Entity {
+	e := b.Spawn(l, b.data.ID("minecraft:entity_type", "minecraft:ominous_item_spawner"), at, geom.Vec3{}, nil)
+	if e == nil {
+		return nil
+	}
+	entities.SetFleeting(e, true)
+	if slot := b.Ents.Types.Slot("OminousItemSpawner", "DATA_ITEM"); int(slot) < len(e.Meta) {
+		e.Set(slot, s)
 	}
 	return e
 }

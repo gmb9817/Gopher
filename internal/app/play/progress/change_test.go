@@ -53,6 +53,47 @@ func TestAddedForAMessage(t *testing.T) {
 	}
 }
 
+func TestAddedOutliveNewData(t *testing.T) {
+	s := newScene(t, map[string]string{"data/a/advancement/a.json": goal(drawn, "x")}, nil)
+	p := s.join("Alice", nil)
+	if err := s.Add(files("p:a", goal(`,"parent":"a:a"`+drawn, "x", "y"), "p:b", goal(`,"parent":"p:a"`+drawn, "x"), "p:gone", goal(drawn, "x"))); err != nil {
+		t.Fatal(err)
+	}
+	s.Grant(p.Entity, "p:a", "y", true)
+	s.Grant(p.Entity, "a:a", "x", true)
+	s.Remove("p:gone")
+	s.turns(1, p)
+	take := s.Prepare(s.env.Items, s.env.Loot)
+	if err := s.Add(files("p:late", goal("", "x"))); err != nil { // while the files are read
+		t.Fatal(err)
+	}
+	s.Grant(p.Entity, "p:late", "x", true)
+	p.got = nil
+	take()
+	s.sound(p)
+	s.turns(1, p)
+	for name, want := range map[key.Key]bool{"a:a": true, "p:a": true, "p:b": true, "p:late": true, "p:gone": false} {
+		if s.Exists(name) != want {
+			t.Errorf("%s exists: %v", name, !want)
+		}
+	}
+	if at, done, _ := s.Met(p.Entity, "p:a"); done || len(at) != 2 || at[0] != 0 || at[1] == 0 {
+		t.Errorf("met %v, done %v", at, done)
+	}
+	if _, done, _ := s.Met(p.Entity, "p:late"); !done {
+		t.Error("the last one is forgotten")
+	}
+	if got := taken[*out.Advancements](p); len(got) != 1 || !got[0].Reset || len(got[0].Added) != 3 {
+		t.Errorf("the client got %d, first %+v", len(got), got[0])
+	}
+	s.Grant(p.Entity, "p:a", "x", true)
+	s.turns(1, p)
+	if _, done, _ := s.Met(p.Entity, "p:a"); !done {
+		t.Error("cannot be finished")
+	}
+	s.sound(p)
+}
+
 func TestAddAndRemove(t *testing.T) {
 	s := newScene(t, map[string]string{"data/a/advancement/a.json": goal(drawn, "x"), "data/a/advancement/b.json": goal(`,"parent":"a:a"`+drawn, "x")}, nil)
 	p := s.join("Alice", compound(t, `{advancements:{"p:old":{criteria:{x:5L},done:1b}}}`))

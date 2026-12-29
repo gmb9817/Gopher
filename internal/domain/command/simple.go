@@ -2,6 +2,8 @@ package command
 
 import (
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/sirin-interact/gopher/internal/domain/key"
 )
@@ -81,3 +83,61 @@ func Whole(v float64) int64 {
 
 // Floor is the whole number below v as commands return it.
 func Floor(v float64) int { return int(min(max(Whole(math.Floor(v)), math.MinInt32), math.MaxInt32)) }
+
+// Named accepts a namespaced key without checking it, and suggests those there are.
+func Named(names func() []key.Key) Type {
+	return asking{simple{Spec{Type: "minecraft:resource_location"}, func(r *Reader) (any, *Error) {
+		k, failure := readKey(r)
+		return k, failure
+	}, func(c *Completion) { c.Keys(names()) }}}
+}
+
+// TemplateTurns and TemplateMirrors accept how a structure is put down. The values are the numbers of the wire.
+func TemplateTurns() Type {
+	return choice{name: "minecraft:template_rotation", values: []string{"none", "clockwise_90", "180", "counterclockwise_90"}, key: "argument.enum.invalid", reset: true}
+}
+
+func TemplateMirrors() Type {
+	return choice{name: "minecraft:template_mirror", values: []string{"none", "left_right", "front_back"}, key: "argument.enum.invalid", reset: true}
+}
+
+// Quotable accepts one word, or anything in quotes. The value is a string.
+func Quotable() Type {
+	return simple{spec: Spec{Type: "minecraft:quoted_string"}, read: func(r *Reader) (any, *Error) {
+		s, failure := r.text()
+		return s, failure
+	}}
+}
+
+// Quoted suggests a string, in quotes when it needs them.
+func (c *Completion) Quoted(s string) {
+	word := s
+	if s == "" || strings.ContainsFunc(s, func(r rune) bool { return r > 127 || !inWord(byte(r)) }) {
+		word = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	}
+	if input := strings.ToLower(strings.TrimLeft(c.Input(), `"`)); fits(input, strings.ToLower(s)) {
+		c.add(c.start, word, nil)
+	}
+}
+
+// UUID accepts the number of an entity or account in its usual form. The value is a [16]byte.
+func UUID() Type {
+	return simple{spec: Spec{Type: "minecraft:uuid"}, read: func(r *Reader) (any, *Error) {
+		start := r.pos
+		word := r.while(func(c byte) bool { return digit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' || c == '-' })
+		parts, id, n := strings.Split(word, "-"), [16]byte{}, 0
+		if len(parts) != 5 {
+			return nil, r.failAt(start, "argument.uuid.invalid")
+		}
+		for i, digits := range [...]int{8, 4, 4, 4, 12} {
+			v, err := strconv.ParseUint(parts[i], 16, 64)
+			if err != nil || len(parts[i]) > digits {
+				return nil, r.failAt(start, "argument.uuid.invalid")
+			}
+			for shift := digits*4 - 8; shift >= 0; shift -= 8 {
+				id[n], n = byte(v>>shift), n+1
+			}
+		}
+		return id, nil
+	}}
+}
