@@ -1,6 +1,8 @@
 package game
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"math"
 
 	"github.com/sirin-interact/gopher/internal/app/cmds"
@@ -137,11 +139,18 @@ func (r rules) Difficulty(l *tick.Level) uint8 {
 }
 
 func (r rules) SetDifficulty(l *tick.Level, d uint8) {
+	m := out.Difficulty{Level: d}
 	if own := r.land(l).own; own != nil {
 		own.Difficulty = d
+		for _, p := range r.people {
+			if p.session.Level() == l {
+				p.Send(&m)
+			}
+		}
 		return
 	}
 	r.levels.info.Difficulty = d
+	r.publisher.Everyone(&m)
 }
 
 func (r rules) Rules() []cmds.Rule {
@@ -403,6 +412,7 @@ func (t timepiece) SetClock(l *tick.Level, id registry.ID, to cmds.Clock) {
 // turnSky moves on what changes by itself.
 func (g *Game) turnSky(t *tick.Tick) {
 	g.now = t.Number
+	g.pulse.beat(t.Number)
 	if len(g.lands) == 0 || g.main().level == nil {
 		return
 	}
@@ -424,7 +434,7 @@ func (s scenery) Login(l *tick.Level) out.Login {
 	m := out.Login{
 		Hardcore: s.levels.info.Hardcore, ReducedDebug: r.on(l, "minecraft:reduced_debug_info"),
 		DeathScreen: !r.on(l, "minecraft:immediate_respawn"), Crafting: r.on(l, "minecraft:limited_crafting"),
-		Spawn: out.Spawn{Dimension: l.Dim.Type, World: l.Dim.Key, Flat: kind == "minecraft:flat", SeaLevel: s.seaLevel(place)},
+		Spawn: out.Spawn{Dimension: l.Dim.Type, World: l.Dim.Key, Flat: kind == "minecraft:flat", SeaLevel: s.seaLevel(place), Seed: veiled(place.seed)},
 	}
 	for other := range s.all() {
 		m.Worlds = append(m.Worlds, other.dim.Key)
@@ -432,9 +442,15 @@ func (s scenery) Login(l *tick.Level) out.Login {
 	return m
 }
 
+// veiled is what clients learn about a seed. They need it to blend biomes like the server.
+func veiled(seed int64) int64 {
+	sum := sha256.Sum256(binary.LittleEndian.AppendUint64(nil, uint64(seed)))
+	return int64(binary.LittleEndian.Uint64(sum[:]))
+}
+
 func (s scenery) Scene(l *tick.Level, dst []out.Message) []out.Message {
 	place := s.land(l)
-	dst = append(dst, place.wall(), s.allClocks(place), s.spawnMessage(place))
+	dst = append(dst, &out.Difficulty{Level: rules(s).Difficulty(l)}, place.wall(), s.allClocks(place), s.spawnMessage(place))
 	return place.sky.messages(dst)
 }
 

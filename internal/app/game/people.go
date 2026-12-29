@@ -141,6 +141,7 @@ func (g bodies) Join(e *entity.Entity, at session.Place) {
 	g.listOnline()
 	g.loosen(p)
 	g.boards.Show(p, g.boards.Main())
+	g.commands.Welcome(player{p})
 	g.atlas.Join(p.body, p, p.screen.Inv)
 	if tell := g.opt.Joined; tell != nil {
 		tell(p.session.Profile())
@@ -407,6 +408,9 @@ func (g *Game) revive(p *person, had bool) {
 		}
 	}
 	if at, ok := g.entities.Respawn(p.body, to); ok {
+		if d := p.body.LastDeath; d != nil {
+			p.session.Died(out.Death{World: d.Dim, Pos: d.Pos})
+		}
 		p.session.Respawn(session.Place{Level: at.Level, Pos: at.Pos, Rot: at.Rot}, 0)
 	}
 }

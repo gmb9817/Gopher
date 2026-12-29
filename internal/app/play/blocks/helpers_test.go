@@ -36,6 +36,7 @@ type scene struct {
 	random bool             // random ticks run too
 	spread func(*tick.Tick) // replaces the search for them
 	ticks  uint64
+	worn   int32
 }
 
 const size = 3 // chunks to each side of the origin
@@ -57,7 +58,7 @@ func sceneOf(t testing.TB, d *registry.Data, dimension key.Key, change ...func(*
 		t.Fatal(err)
 	}
 	s.crowd = &crowd{scene: s, store: entity.NewIndex(dimension), types: types}
-	env := Env{Data: d, Items: tools{d}, Rules: s.rules, Sky: s.sky, Audience: s.news, Beings: s.crowd, Spoils: spoils{d}, Goods: goods{}, Log: logs{t, new([]string)}, Chained: 100000, Seed: 7}
+	env := Env{Data: d, Items: tools{d, &s.worn}, Rules: s.rules, Sky: s.sky, Audience: s.news, Beings: s.crowd, Spoils: spoils{d}, Goods: goods{}, Log: logs{t, new([]string)}, Chained: 100000, Seed: 7}
 	for _, f := range change {
 		f(&env)
 	}
@@ -276,12 +277,15 @@ type news struct {
 	sounds  []registry.ID
 	happens []out.WorldEvent
 	cracks  []int8
+	shown   []out.BlockChange
 }
 
 func (n *news) Nearby(_ *tick.Level, _ geom.Vec3, _ float64, _ entity.ID, m out.Message) {
 	switch m := m.(type) {
 	case *out.BlockEvent:
 		n.events = append(n.events, *m)
+	case *out.BlockChange:
+		n.shown = append(n.shown, *m)
 	case *out.Sound:
 		n.sounds = append(n.sounds, m.ID)
 	case *out.WorldEvent:
@@ -331,6 +335,7 @@ func (c *crowd) Afflict(_ *entity.Entity, effect key.Key, _, _ int32, _ bool, _ 
 	c.ailing = append(c.ailing, effect)
 }
 
+func (c *crowd) Lift(e *entity.Entity, up float64)  { e.Body.Pos.Y += up }
 func (c *crowd) Push(e *entity.Entity, v geom.Vec3) { c.pushed, e.Body.Vel = v, v }
 
 func (c *crowd) Describe(e *entity.Entity) Being {
@@ -592,7 +597,10 @@ func (s spoils) Drops(_ *tick.Level, dst []item.Stack, b *Broken) []item.Stack {
 func (s spoils) Roll(_ *tick.Level, dst []item.Stack, _ key.Key, _ *Broken) []item.Stack { return dst }
 func (spoils) Experience(_ item.Stack, points int32) int32                               { return points }
 
-type tools struct{ d *registry.Data }
+type tools struct {
+	d    *registry.Data
+	worn *int32 // counts the points that anything wore off
+}
 
 func (t tools) StackSize(s item.Stack) int32 {
 	if strings.HasSuffix(string(t.d.Items[s.Item].Key), "axe") {
@@ -602,7 +610,11 @@ func (t tools) StackSize(s item.Stack) int32 {
 }
 
 func (t tools) Tool(s item.Stack) Tool {
-	if s.Item != t.d.ID("minecraft:item", "minecraft:diamond_pickaxe") {
+	switch t.d.Items[s.Item].Key {
+	case "minecraft:shears":
+		return Tool{Speed: 1, Wear: 1}
+	case "minecraft:diamond_pickaxe":
+	default:
 		return Tool{}
 	}
 	table, _ := block.New(t.d)
@@ -614,7 +626,10 @@ func (t tools) Tool(s item.Stack) Tool {
 	}
 	return Tool{Rules: []ToolRule{{Blocks: stone, Speed: 8, Drops: 1}}, Speed: 1, Wear: 1}
 }
-func (tools) Wear(item.Stack, int32) int32          { return 0 }
+func (t tools) Wear(_ item.Stack, points int32) int32 {
+	*t.worn += points
+	return 0
+}
 func (tools) Worn(s item.Stack, _ int32) item.Stack { return s }
 func (t tools) Bottled() item.Stack {
 	return item.Stack{Item: t.d.ID("minecraft:item", "minecraft:potion"), Count: 1}
