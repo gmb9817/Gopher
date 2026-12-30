@@ -55,7 +55,7 @@ public class ModuleLoader extends URLClassLoader {
                 classFile = in.readAllBytes();
             }
         } catch (IOException e) {
-            throw new ClassNotFoundException(name, e);
+            return super.findClass(name); // the plugin has deleted the jar, which Java still has open
         }
         byte[] changed = Relinker.withHandles(classFile, KNOWN.orElse(ClassHierarchyResolver.ofResourceParsing(this))
                 .orElse(type -> ClassHierarchyResolver.ClassHierarchyInfo.ofClass(ConstantDescs.CD_Object)));
