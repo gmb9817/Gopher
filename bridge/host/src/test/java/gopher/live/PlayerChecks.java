@@ -17,7 +17,9 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import gopher.gen.Events;
+import gopher.gen.Layout;
 import gopher.gen.Out;
+import gopher.link.TestRegion;
 import gopher.live.core.CoreExtras;
 import gopher.live.player.Addresses;
 import gopher.synth.Missing;
@@ -65,6 +67,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Statistic;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarFlag;
 import org.bukkit.boss.BarStyle;
@@ -337,6 +341,77 @@ final class PlayerChecks {
         holds(alice.isSleepingIgnored(), "need not sleep");
     }
 
+    public static void readingSeveralPlayerAttributes() {
+        Player first = player("Alice");
+        Player second = player("Scout");
+        Player third = player("Ranger");
+        Player fourth = player("Warden");
+        try {
+            Attribute type = Attribute.ATTACK_DAMAGE;
+            fourth.getAttribute(type).setBaseValue(6);
+            List<Integer> calls = core.record();
+            first.getAttribute(type);
+            second.getAttribute(type);
+            first.getAttribute(type);
+            same(List.of(243, 243), calls);
+            third.getAttribute(type);
+            same(6.0, fourth.getAttribute(type).getValue());
+            same(List.of(243, 243, 130), calls);
+
+            fourth.getAttribute(type).addTransientModifier(new AttributeModifier(
+                    new NamespacedKey("checks", "damage"), 2, AttributeModifier.Operation.ADD_NUMBER));
+            first.getAttribute(type);
+            third.getAttribute(type);
+            second.getAttribute(type);
+            same(8.0, fourth.getAttribute(type).getValue());
+            same(1, fourth.getAttribute(type).getModifiers().size());
+            same(1.0, fourth.getAttribute(Attribute.ARMOR).getValue());
+            core.quit(fourth.getEntityId());
+            fourth = player("Warden");
+            same(1.0, fourth.getAttribute(type).getValue());
+        } finally {
+            core.quit(second.getEntityId());
+            core.quit(third.getEntityId());
+            core.quit(fourth.getEntityId());
+        }
+    }
+
+    public static void readingSeveralLocations() {
+        Player first = player("Alice");
+        Player second = player("Scout");
+        Player third = player("Ranger");
+        Player fourth = player("Warden");
+        try {
+            Location before = new Location(world(), 4, 64, -6, 10, 15);
+            Location after = new Location(Bukkit.getWorld("world_nether"), 9, 81, 11, 25, 42);
+            holds(fourth.teleport(before), "first move");
+            List<Integer> calls = core.record();
+            first.getLocation();
+            second.getX();
+            first.getY();
+            same(List.of(120, 120), calls);
+            third.getLocation();
+            Location copy = fourth.getLocation();
+            same(before, copy);
+            copy.setZ(0);
+            same(before.getZ(), fourth.getZ());
+            same(before, fourth.getLocation(copy));
+            same(List.of(120, 120, 129), calls);
+
+            holds(fourth.teleport(after), "changed worlds");
+            same(after, fourth.getLocation());
+            third.getLocation();
+            first.getLocation();
+            core.quit(fourth.getEntityId());
+            fourth = player("Warden");
+            same(world(), fourth.getLocation().getWorld());
+        } finally {
+            core.quit(second.getEntityId());
+            core.quit(third.getEntityId());
+            core.quit(fourth.getEntityId());
+        }
+    }
+
     public static void readingSeveralPlayersAtOnce() {
         Player first = player("Alice");
         Player second = player("Scout");
@@ -371,6 +446,52 @@ final class PlayerChecks {
             core.quit(second.getEntityId());
             core.quit(third.getEntityId());
             core.quit(fourth.getEntityId());
+        }
+    }
+
+    public static void selectionBelongsToTheSession() {
+        Player p = player("Alice");
+        int id = p.getEntityId();
+        var inv = p.getInventory();
+        int saved = inv.getHeldItemSlot();
+        try {
+            inv.setHeldItemSlot(2);
+            TestRegion.playerInput(Live.region(), id, 1, 8);
+            List<Integer> calls = core.record();
+            same(8, inv.getHeldItemSlot());
+            holds(p.getCurrentInput().isForward(), "unchanged keys");
+            TestRegion.playerInput(Live.region(), id, 1, 0);
+            same(0, inv.getHeldItemSlot());
+            same(List.of(), calls);
+            TestRegion.playerInput(Live.region(), id, 32);
+            same(2, inv.getHeldItemSlot());
+            TestRegion.playerInput(Live.region(), id, 32, 9);
+            same(2, inv.getHeldItemSlot());
+            TestRegion.playerInput(Live.region(), id + Layout.PLAYER_SLOTS, 1, 3);
+            same(2, inv.getHeldItemSlot());
+        } finally {
+            TestRegion.playerInput(Live.region(), id, -1);
+            inv.setHeldItemSlot(saved);
+        }
+    }
+
+    public static void inputReadsUseOnlyTheCurrentSession() {
+        Player alice = player("Alice");
+        int id = alice.getEntityId();
+        core.keys(id, 2);
+        try {
+            TestRegion.playerInput(Live.region(), id, 1);
+            List<Integer> calls = core.record();
+            var before = alice.getCurrentInput();
+            holds(before.isForward() && !before.isBackward(), "local input");
+            TestRegion.playerInput(Live.region(), id, 0);
+            holds(!alice.getCurrentInput().isForward() && before.isForward(), "released key");
+            same(List.of(), calls);
+            TestRegion.playerInput(Live.region(), id + Layout.PLAYER_SLOTS, 4);
+            holds(alice.getCurrentInput().isBackward(), "the slot belongs to another player");
+        } finally {
+            TestRegion.playerInput(Live.region(), id, -1);
+            core.keys(id, 0);
         }
     }
 
@@ -723,6 +844,16 @@ final class PlayerChecks {
         same(before, online.size());
         holds(!one.isOnline() && !two.isOnline() && Bukkit.getPlayer(two.getUniqueId()) == null, "both away");
         holds(one.getPlayer() == one && two.getPlayer() == two, "each handle returns itself");
+    }
+
+    public static void barsEndWithTheirPlayer() {
+        Player erin = player("Erin");
+        BossBar bar = BossBar.bossBar(Component.text("Arena"), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+        erin.showBossBar(bar);
+        holds(erin.activeBossBars().iterator().hasNext(), "shown");
+        core.quit(erin.getEntityId());
+        erin.showBossBar(bar);
+        holds(!erin.activeBossBars().iterator().hasNext() && !bar.viewers().iterator().hasNext(), "nobody is there to see it");
     }
 
     public static void strangersAndTheAbsent() {

@@ -11,7 +11,7 @@ import (
 
 const (
 	Magic   = 0x3142524548504f47 // "GOPHERB1"
-	Version = 6
+	Version = 7
 
 	OffMagic    = 0x00
 	OffVersion  = 0x08
@@ -66,7 +66,8 @@ const (
 
 	OffInventories = OffPlayerWorlds + PlayerSlots*8
 
-	OffData = OffInventories + PlayerSlots*8
+	OffInputs = OffInventories + PlayerSlots*8
+	OffData   = OffInputs + PlayerSlots*8
 
 	// CallFlag marks a call instead of an event in the status block.
 	CallFlag = 1 << 16
@@ -209,6 +210,15 @@ func (r *Region) PublishPlayerWorld(id, world int32) {
 // PublishInventory identifies the content of the slots held by this player.
 func (r *Region) PublishInventory(id, revision int32) {
 	r.publishPlayer(OffInventories, id, revision)
+}
+
+// PublishInput keeps the keys in the low byte and slot + 1 in the
+// next byte. Until the player's inventory arrives, the second byte is zero.
+func (r *Region) PublishInput(id, keys, held int32) {
+	if keys >= 0 {
+		keys |= (held + 1) << 8
+	}
+	r.publishPlayer(OffInputs, id, keys)
 }
 
 // The id and value must be visible as a single change. A collision sends the
