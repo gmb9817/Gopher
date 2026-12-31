@@ -6,6 +6,7 @@ package entities
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/sirin-interact/gopher/internal/app/out"
 	"github.com/sirin-interact/gopher/internal/app/play/feat"
 	"github.com/sirin-interact/gopher/internal/app/play/machine"
+	"github.com/sirin-interact/gopher/internal/app/play/places"
 	"github.com/sirin-interact/gopher/internal/app/play/sites"
 	"github.com/sirin-interact/gopher/internal/app/tick"
 	"github.com/sirin-interact/gopher/internal/domain/command"
@@ -188,18 +190,24 @@ type Entities struct {
 	living    entity.Kinds                // types of all that can push a minecart then
 	carriers  []registry.ID               // entity types that carry something
 	buckets   map[registry.ID]registry.ID // items that beings of a type fit into
-	jobs      []registry.ID               // professions that blocks lead to, by block
-	habitats  []habitat                   // by biome
-	haunts    map[string]*haunt           // by the name of the structure
-	siegeHour int64                       // tick of a day at which sieges are drawn, or -1
-	largest   int32                       // most beings of a kind that appear together
-	shoal     shoal                       // those who appear together now
+	customs   customs                     // of villagers
+	book      *places.Book
+	claimed   [claimKinds]places.Kinds // what villagers claim, by claim
+	folk      []villagerPart
+	village   folkBlocks        // what villagers look for
+	habitats  []habitat         // by biome
+	haunts    map[string]*haunt // by the name of the structure
+	siegeHour int64             // tick of a day at which sieges are drawn, or -1
+	largest   int32             // most beings of a kind that appear together
+	shoal     shoal             // those who appear together now
 	rolling   loot.Context
 	parts     [][]any          // components of the plain items, by item and part
 	remedies  []remedy         // by status effect
 	ailing    []*entity.Entity // that have effects, in the order they got the first one
 	rooms     []*room          // by level index
 	byName    map[key.Key]*room
+	opened    uint32                // levels
+	met       map[entity.UUID]visit // villagers who have been in any level
 	players   []*Player
 	leaving   []entity.ID // riders about whom the listener is asked
 	going     []departure // of whom the listener hears right now
@@ -277,6 +285,11 @@ type room struct {
 	census census
 	keen   keen
 
+	places *places.Map
+	number uint32                   // of this level among all that there have been, from 1
+	called map[geom.ChunkPos]uint64 // chunks to visit because a place in them is free, with the tick from which on they may be asked for
+	visits int                      // that are on their way
+
 	stopped stopped
 	start   geom.Vec3 // around which nobody appears by itself
 	begins  bool      // players do so there
@@ -290,7 +303,7 @@ func New(env Env) (*Entities, error) {
 	}
 	s := &Entities{
 		Types: types, env: env, data: env.Data, shapes: entity.NewShapes(env.Data), terrain: path.NewTerrain(env.Data),
-		byName: map[key.Key]*room{}, byBody: map[entity.ID]*Player{}, files: map[lot][]*filed{}, wanted: map[lot]struct{}{}, turns: 1, rand: rand.New(rand.NewPCG(env.Seed, 0)),
+		byName: map[key.Key]*room{}, met: map[entity.UUID]visit{}, byBody: map[entity.ID]*Player{}, files: map[lot][]*filed{}, wanted: map[lot]struct{}{}, turns: 1, rand: rand.New(rand.NewPCG(env.Seed, 0)),
 	}
 	if env.Listener == nil {
 		s.env.Listener = Quiet{}
@@ -301,6 +314,7 @@ func New(env Env) (*Entities, error) {
 	if env.Spells == nil {
 		s.env.Spells = noSpells{}
 	}
+	s.book = places.NewBook(env.Data)
 	s.readDamageTypes()
 	s.readGear()
 	s.readParts()
@@ -315,7 +329,6 @@ func New(env Env) (*Entities, error) {
 	s.readMannequins()
 	s.readTracks()
 	s.glides, s.living = slices.Contains(env.Data.Features, cartFeature), entity.KindsOf(s.classes["LivingEntity"])
-	s.readJobs()
 	s.readBuckets()
 	s.readSiegeHour()
 	if err := s.readBreeds(); err != nil {
@@ -330,6 +343,7 @@ func New(env Env) (*Entities, error) {
 
 // Renew follows the tags as they are now. No worker may be at work.
 func (s *Entities) Renew() {
+	s.book.Renew(s.data)
 	s.shapes.Renew()
 	s.terrain.Renew()
 	s.readDamageTypes()
@@ -384,8 +398,11 @@ func (s *Entities) Rename(e *entity.Entity) { e.UUID = s.newUUID() }
 // AddLevel gives l its entity store. The engine must know the level already.
 func (s *Entities) AddLevel(l *tick.Level) {
 	r := &room{Site: sites.Site{Level: l, Data: s.data}, ents: entity.NewIndex(l.Dim.Key), space: s.shapes.Space(l.Blocks), fastLava: s.fastLava(l.Dim.Type), gloom: s.gloomOf(l.Dim.Type), ends: entity.NoBorder, beacons: beacons{reach: s.known.waypoints}}
+	s.opened++
+	r.number = s.opened
 	r.ents.Common, r.space.Beings, r.space.Border = s.known.player, r.ents, &r.ends
 	r.ents.Firm, r.ents.Blunt, r.ents.Stops = s.known.firm, s.known.vessels, r.stops
+	r.places = places.NewMap(s.book, l.Blocks)
 	r.settle(s, s.settingsOf(l))
 	l.Ents = r.ents
 	for len(s.rooms) <= int(l.Index) {
@@ -410,6 +427,7 @@ func (s *Entities) RemoveLevel(l *tick.Level) {
 	for _, e := range slices.Collect(r.ents.All()) {
 		r.ents.Remove(e.ID, entity.Unloaded)
 	}
+	maps.DeleteFunc(s.met, func(_ entity.UUID, v visit) bool { return v.in == r.number })
 	if s.rooms[l.Index] = nil; s.byName[l.Dim.Key] == r {
 		delete(s.byName, l.Dim.Key)
 	}
@@ -456,6 +474,8 @@ func (s *Entities) Install(e *tick.Engine, workers int) {
 	e.AddCommit(tick.Entities, tick.Resting(system{"traps", s.tickTraps}))
 	e.AddCommit(tick.Entities, system{"shoulders", s.tickShoulders})
 	e.AddCommit(tick.Entities, tick.Resting(system{"visitors", s.tickVisitors}))
+	e.AddCommit(tick.Entities, system{"owed places", s.tickOwed})
+	e.AddLight(placeKeeper{s})
 	e.AddEnd(system{"removed entities", s.sweep})
 }
 
