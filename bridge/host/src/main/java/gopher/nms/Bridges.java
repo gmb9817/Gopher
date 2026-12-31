@@ -146,6 +146,11 @@ public final class Bridges {
         return Stacks.unwrap(stack);
     }
 
+    /** Unwrap the API's delegate before looking for an existing handle. */
+    public static Object liveHandle(ItemStack stack) {
+        return handleOf(Stacks.unwrap(stack));
+    }
+
     public static Object copy(ItemStack stack) {
         return Stacks.unwrap(stack).clone();
     }
