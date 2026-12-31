@@ -75,6 +75,10 @@ func (s suite) pattern() string {
 // Fingerprint the actual selected files, including the per-version fallback.
 // The host JAR is the implementation under test, so it may differ between runs.
 func (r *report) file(key, path string) {
+	if _, exists := r.Inputs[key]; exists {
+		r.problem(incomplete, "duplicate input "+key)
+		return
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		r.problem(incomplete, "missing input "+key)
@@ -115,9 +119,11 @@ func (r *report) inputs(name string) bool {
 		}
 	}
 	for _, v := range provision.Versions() {
+		// The codec uses the downloaded server bundle and plugins use the prepared JAR.
+		serverKey := name + "/" + v + "/server"
 		if name == "codec" {
 			folder := filepath.Join(os.Getenv("GOPHER_MOJANG"), v)
-			r.file(v+"/server", filepath.Join(folder, "server.jar"))
+			r.file(serverKey, filepath.Join(folder, "server.jar"))
 			if v == "1.21.11" {
 				r.file(v+"/mappings", filepath.Join(folder, "server_mappings.txt"))
 			}
@@ -138,7 +144,7 @@ func (r *report) inputs(name string) bool {
 			server += fmt.Sprintf("-named%d", remap.Revision)
 		}
 		dir := filepath.Join(cache, "server", server)
-		r.file(v+"/server", filepath.Join(dir, "server.jar"))
+		r.file(serverKey, filepath.Join(dir, "server.jar"))
 		r.file(v+"/server-index", filepath.Join(dir, "files.sha256"))
 		files, _ := filepath.Glob(filepath.Join(cache, "packs", v+"-*.gvp"))
 		if len(files) == 0 {

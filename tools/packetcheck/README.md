@@ -81,7 +81,10 @@ Comparison requires a passing reference, the same schema, ordered suites,
 test names, Go runtime, platform, GOMAXPROCS, Java version and recorded
 input digests. The host JAR may change. The plugin suite fingerprints
 Snoop, the selected ProtocolLib JARs, packs, prepared server JARs and their
-indexes. Keep other dependencies and machine settings fixed. Use clean
+indexes. The downloaded server bundle and the prepared server JAR have
+separate keys, `codec/<v>/server` and `plugins/<v>/server`. Regenerate
+baselines that used the old `<v>/server` key before comparing these suites.
+Keep other dependencies and machine settings fixed. Use clean
 commits for reproducible runs. A dirty revision can cover many local edits.
 
 The two bots check the scripted message sequence independently. The Snoop

@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sirin-interact/gopher/internal/adapter/provision"
+	"github.com/sirin-interact/gopher/internal/adapter/provision/remap"
 )
 
 func emptyReport() report {
@@ -180,13 +184,100 @@ func TestMissingInputs(t *testing.T) {
 	if r.inputs("plugins") || r.Status != incomplete {
 		t.Fatal(r)
 	}
+}
+
+func TestDuplicateInput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(path, []byte("hello"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r = emptyReport()
+	r := emptyReport()
 	r.file("plugin", path)
-	if len(r.Inputs["plugin"]) != 64 || r.Status != pass {
+	first := r.Inputs["plugin"]
+	if len(first) != 64 || r.Status != pass {
 		t.Fatal(r)
+	}
+	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.file("plugin", path)
+	if r.Status != incomplete || r.Inputs["plugin"] != first {
+		t.Fatal(r)
+	}
+}
+
+func TestServerFingerprints(t *testing.T) {
+	// Only the input scan reads these files. No game or plugin JARs are needed.
+	root := t.TempDir()
+	for _, key := range []string{"GOPHER_CACHE", "GOPHER_INSIDERS", "GOPHER_MOJANG", "GOPHER_CLIENTS", "GOPHER_PACK_DIR"} {
+		t.Setenv(key, root)
+	}
+	write := func(path, content string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("libraries/dependency.jar", "library")
+	write("protocollib.jar", "plugin")
+	versions := provision.Versions()
+	for _, v := range versions {
+		server := v
+		if v == "1.21.11" {
+			server += fmt.Sprintf("-named%d", remap.Revision)
+			write(v+"/server_mappings.txt", "mappings")
+		}
+		write(v+"/server.jar", "original")
+		write("server/"+server+"/server.jar", "prepared")
+		write("server/"+server+"/files.sha256", "index")
+		write("client-"+v+".jar", "client")
+		for _, suffix := range []string{".gvp", ".gvpd"} {
+			write(v+suffix, "pack")
+			write("packs/"+v+"-test"+suffix, "pack")
+		}
+		write("packs/"+v+"-test.gvpd.sha256", "checksum")
+	}
+	scan := func(order string) report {
+		t.Helper()
+		r := emptyReport()
+		r.Suites = strings.Split(order, ",")
+		for _, name := range r.Suites {
+			if !r.inputs(name) {
+				t.Fatal(r.Problems)
+			}
+		}
+		return r
+	}
+	v := versions[len(versions)-1]
+	for _, order := range []string{"codec,plugins", "plugins,codec"} {
+		base := scan(order)
+		for _, version := range versions {
+			bundle := base.Inputs["codec/"+version+"/server"]
+			prepared := base.Inputs["plugins/"+version+"/server"]
+			if bundle == "" || prepared == "" || bundle == prepared {
+				t.Errorf("%s: missing distinct server fingerprints for %s", order, version)
+			}
+		}
+		same := scan(order)
+		same.compare(base)
+		if same.Status != pass {
+			t.Fatal(same.Problems)
+		}
+		for path, original := range map[string]string{
+			v + "/server.jar":             "original",
+			"server/" + v + "/server.jar": "prepared",
+		} {
+			write(path, "changed")
+			changed := scan(order)
+			write(path, original)
+			changed.compare(base)
+			if changed.Status != incomplete {
+				t.Errorf("%s: changing %s gave %s, want INCOMPLETE", order, path, changed.Status)
+			}
+		}
 	}
 }
