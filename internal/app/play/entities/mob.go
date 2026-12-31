@@ -2,6 +2,7 @@ package entities
 
 import (
 	"math"
+	"slices"
 
 	"github.com/sirin-interact/gopher/internal/app/out"
 	"github.com/sirin-interact/gopher/internal/app/tick"
@@ -92,6 +93,8 @@ func (t *thought) rests() bool {
 // settleDown remembers how a being stands when it does not move.
 func (t *thought) settleDown() {
 	m, b := t.m, t.b
+	dx, dz := b.Pos.X-t.e.Body.Pos.X, b.Pos.Z-t.e.Body.Pos.Z
+	m.mind.went += math.Sqrt(dx*dx + dz*dz)
 	stands := b.OnGround && m.ground.Supported && m.fluids.Water <= 0 || t.sleeps && (t.atHome() || m.kind.roams >= flies) && b.Vel.Y == 0
 	m.rest.now = stands && !m.rest.hurts && b.Pos == t.e.Body.Pos && b.Vel.X == 0 && b.Vel.Z == 0 && m.fluids.Lava <= 0 && !m.clings && m.grip == (geom.Vec3{})
 	if m.rest.now {
@@ -254,7 +257,9 @@ func (t *thought) live() {
 	case t.sleeps:
 		t.labors()
 		t.startles()
-	case m.Dead(), m.Still && !led, m.kind.lifeless:
+	case m.Dead(), m.kind.lifeless:
+	case m.Still && !led:
+		t.speak()
 	case led:
 		t.obeys()
 	case m.Dull:
@@ -516,7 +521,7 @@ func (t *thought) speak() {
 	}
 	if m.quiet++; m.quiet > 0 && m.dice.below(1000) < m.quiet {
 		m.quiet = -t.m.kind.calls
-		if _, far := t.nearest(); far < sq(int32(soundReach*max(t.m.kind.loud, 1))) {
+		if t.heard(t.m.kind.loud) {
 			t.plan(deed{do: speaks})
 		}
 	}
@@ -663,6 +668,13 @@ func (t *thought) nearest() (*Player, float64) {
 		}
 	}
 	return t.near, t.far
+}
+
+// heard reports whether anybody hears a sound of a being. Those whom beings do not notice hear them, too.
+func (t *thought) heard(loud float32) bool {
+	reach := sq(int32(soundReach * max(loud, 1)))
+	_, far := t.nearest()
+	return far < reach || slices.ContainsFunc(t.w.room.unseen, func(at geom.Vec3) bool { return between(at, t.e.Body.Pos) < reach })
 }
 
 // meets finds out whether one of some players is closer than all before.
