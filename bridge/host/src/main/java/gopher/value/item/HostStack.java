@@ -170,7 +170,11 @@ public final class HostStack extends CraftItemStack {
     @Override
     public boolean isEmpty() {
         pull();
-        return data.count <= 0 || data.kind.isAir();
+        return amount() == 0;
+    }
+
+    private int amount() {
+        return data.count <= 0 || data.kind.isAir() ? 0 : data.count;
     }
 
     @Override
@@ -201,7 +205,8 @@ public final class HostStack extends CraftItemStack {
 
     @Override
     public int getAmount() {
-        return isEmpty() ? 0 : data.count;
+        pull();
+        return amount();
     }
 
     @Override
@@ -234,15 +239,23 @@ public final class HostStack extends CraftItemStack {
             return false;
         }
         HostStack other = Stacks.unwrap(stack);
-        if (isEmpty() || other.isEmpty()) {
-            return isEmpty() && other.isEmpty();
+        boolean empty = isEmpty();
+        if (data == other.data) {
+            return true;
         }
-        return kind() == other.kind() && patch().equals(other.patch());
+        if (other.isEmpty()) {
+            return empty;
+        }
+        return !empty && data.kind == other.data.kind && data.patch.equals(other.data.patch);
     }
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof ItemStack stack && isSimilar(stack) && getAmount() == stack.getAmount();
+        if (!(other instanceof ItemStack stack) || !isSimilar(stack)) {
+            return false;
+        }
+        // The comparison has pulled both stacks. Keep a plugin's own amount getter.
+        return amount() == (stack instanceof HostStack host ? host.amount() : stack.getAmount());
     }
 
     @Override
