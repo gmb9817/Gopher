@@ -125,10 +125,8 @@ func (x *Raider) load(_ *Entities, _ *entity.Entity, c *nbt.Compound) {
 	x.Joins, _ = c.Bool("CanJoinRaid")
 	x.Leads, _ = c.Bool("PatrolLeader")
 	x.Patrols, _ = c.Bool("Patrolling")
-	if v, _ := c.Get("patrol_target"); x.Patrols {
-		if at, ok := v.([]int32); ok && len(at) == 3 {
-			x.Goal = &geom.BlockPos{X: at[0], Y: at[1], Z: at[2]}
-		}
+	if at, _ := first(c.Get("patrol_target")).([]int32); len(at) == 3 {
+		x.Goal = &geom.BlockPos{X: at[0], Y: at[1], Z: at[2]}
 	}
 }
 
@@ -138,7 +136,7 @@ func (x *Raider) save(_ *Entities, c *nbt.Compound) {
 		c.Put("RaidId", x.Raid)
 	}
 	c.Put("Wave", x.Wave).PutBool("CanJoinRaid", x.Joins).PutBool("PatrolLeader", x.Leads).PutBool("Patrolling", x.Patrols)
-	if x.Patrols && x.Goal != nil {
+	if x.Goal != nil {
 		c.Put("patrol_target", []int32{x.Goal.X, x.Goal.Y, x.Goal.Z})
 	} else {
 		c.Delete("patrol_target")
