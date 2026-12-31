@@ -48,7 +48,7 @@ func strolls(rank int8, pace float64, every int32) goal {
 			return false
 		}
 		side := int32(10)
-		if t.m.fluids.Water > 0 {
+		if t.m.fluids.Water > 0 && !t.m.kind.strict {
 			side = 15
 		}
 		to, ok := t.place(side, 7, nil)
