@@ -3295,6 +3295,8 @@ func TestEvokersRunAway(t *testing.T) {
 // Illagers walk around half as often as others.
 func TestIllagersStrollSeldom(t *testing.T) {
 	inIllagerLabs(t, func(t *testing.T, b *lab) {
+		// Give them solid ground throughout the seven blocks below that they sample for a stroll.
+		b.blocks.Fill(-48, 57, -48, 48, 62, 48, "bedrock")
 		b.raidWatcher(0.5, 0.5)
 		count := func(name string) float64 {
 			var list []*entity.Entity

@@ -63,8 +63,8 @@ type Nautilus struct {
 
 func (x *Nautilus) shares() bool { return true }
 
-// divide is called when a nautilus has died. It tells its owner.
-func (x *Nautilus) divide(s *Entities, e *entity.Entity) { x.mourned(s, e) }
+// mourn is called when a nautilus has died. It tells its owner.
+func (x *Nautilus) mourn(s *Entities, e *entity.Entity) { x.mourned(s, e) }
 
 func (x *Nautilus) load(_ *Entities, _ *entity.Entity, c *nbt.Compound) { x.Tame.load(c) }
 func (x *Nautilus) save(_ *Entities, c *nbt.Compound)                   { x.Tame.save(c) }

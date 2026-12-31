@@ -17,17 +17,18 @@ import (
 // is its own: its act changes it on a worker, the tick goroutine at any other time.
 type Mob struct {
 	Living
-	inhaled int32      // air before the present move
-	Growth  int32      // ticks until a baby has grown up below 0, until it can breed again above 0
-	Love    int32      // ticks in which it looks for a partner
-	fed     entity.ID  // who has made it look for a partner
-	meal    item.Stack // that was used for it
-	Stays   bool       // never vanishes by itself
-	Still   bool       // has no will of its own
-	Dull    bool       // does nothing by itself, but moves when something else moves it
-	wild    bool       // it appeared by itself
-	shaded  bool       // the sun does it no harm
-	Nature  nature     // what only its species has, such as *Sheep, or nil
+	inhaled  int32      // air before the present move
+	Growth   int32      // ticks until a baby has grown up below 0, until it can breed again above 0
+	Love     int32      // ticks in which it looks for a partner
+	fed      entity.ID  // who has made it look for a partner
+	thriving int32      // ticks in which it still shows that a meal did it good
+	meal     item.Stack // that was used for it
+	Stays    bool       // never vanishes by itself
+	Still    bool       // has no will of its own
+	Dull     bool       // does nothing by itself, but moves when something else moves it
+	wild     bool       // it appeared by itself
+	shaded   bool       // the sun does it no harm
+	Nature   nature     // what only its species has, such as *Sheep, or nil
 
 	Calm geom.Vec3 // its speed before the entities of this tick did anything, noted for those that somebody else moves
 
@@ -48,6 +49,7 @@ type Mob struct {
 	jumpNext bool           // the next active turn consumes a plugin request
 	hopped   bool           // from the ground, and nobody has been asked yet
 	went     float64        // steps since the last one that was heard
+	dry      bool           // it was out of the water in the last tick
 	clings   bool           // to a wall
 	seated   int32          // age until which it stays down because somebody wants that
 	deeds    []deed
@@ -217,6 +219,7 @@ func (t *thought) live() {
 	if m.Growth == -1 && !w.s.locked(e) {
 		t.plan(deed{do: growsUp})
 	}
+	t.thrives()
 	if w.room.set.VoidDamage > 0 && w.room.void(b.Pos.Y) {
 		t.hurt(belowWorld, w.room.set.VoidDamage)
 	}
@@ -232,7 +235,7 @@ func (t *thought) live() {
 			m.fluids.Push(&b.Vel, w.room.fastLava, false)
 		}
 	}
-	if m.fluids.Water > 0 {
+	if t.splashes(); m.fluids.Water > 0 {
 		m.Fallen = 0
 	}
 	m.rest.hurts = false
@@ -284,7 +287,11 @@ func (t *thought) live() {
 		t.crowd()
 		return
 	}
-	m.hopped = m.leap(w.s, w.space, b, &m.ground, m.eyes)
+	more := float32(0)
+	if x, ok := m.Nature.(*Slime); ok && m.kind.cube != nil {
+		more = m.kind.cube.higher * float32(x.Size)
+	}
+	m.hopped = m.leap(w.s, w.space, b, &m.ground, m.wades(), more)
 	d := drift{grip: m.grip, fallen: m.Fallen}
 	speed := b.Vel
 	if !t.moves(t.gait, &d) {
@@ -299,14 +306,21 @@ func (t *thought) live() {
 	}
 	if f.up.top > 0 {
 		t.foams(&f.up)
+	} else if f.down.top > 0 {
+		t.foams(&f.down)
 	}
 	if m.kind.flutters && !b.OnGround && b.Vel.Y < 0 {
 		b.Vel.Y *= flutter
 	}
 	t.land(&f)
+	if m.kind.moved != nil {
+		m.kind.moved(t)
+	}
 	t.bear(&f)
 	t.tramps()
-	t.settleDown()
+	if t.settleDown(); f.flame+f.embers+f.spines+f.thorns > 0 || b.OnGround && w.s.heat(w.space, b.Pos) > 0 {
+		m.rest.now = false // what hurts it does so in every tick
+	}
 	t.crowd()
 }
 
@@ -330,6 +344,7 @@ func (t *thought) land(f *felt) {
 	if f.caught {
 		m.Fallen = 0
 	}
+	before := m.Fallen
 	if d.Y < 0 {
 		m.Fallen -= d.Y
 	}
@@ -357,14 +372,15 @@ func (t *thought) land(f *felt) {
 		if m.kind.falls != nil {
 			m.kind.falls(t)
 		}
+		fell := drop{m.Fallen, m.clung, t.w.s.dustOf(&m.Living, before)}
 		if t.w.s.hears&Landings != 0 {
-			t.plan(deed{do: comesToGround, at: below, n: float32(m.Fallen)})
+			m.dropped = fell
+			t.plan(deed{do: comesToGround, at: below})
 		} else if damage, points := t.w.s.impact(t.w.space, t.e, b, &m.Living, d); points > 0 {
-			m.dropped = drop{m.Fallen, m.clung}
+			m.dropped = fell
 			t.hurt(damage, points)
-			if m.kind.lifeless {
-				t.plan(deed{do: thuds, n: points})
-			}
+		} else if fell.dust > 0 {
+			t.plan(deed{do: raisesDust, n: float32(fell.dust)})
 		}
 	}
 	m.Fallen, m.clung = 0, cling{}
@@ -518,7 +534,15 @@ func tellsTraits(s *Entities, e *entity.Entity, m *Mob, _ *deed) {
 }
 
 func rots(s *Entities, e *entity.Entity, m *Mob, _ *deed) {
-	if s.farewell(e, &m.Living); !alive(e) {
+	if x, ok := m.Nature.(interface {
+		divide(*Entities, *entity.Entity)
+	}); ok {
+		x.divide(s, e)
+	}
+	if alive(e) {
+		s.farewell(e, &m.Living)
+	}
+	if !alive(e) {
 		return
 	}
 	s.show(e, &out.EntityStatus{ID: int32(e.ID), Code: s.known.poof})

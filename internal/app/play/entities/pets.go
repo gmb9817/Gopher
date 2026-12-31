@@ -157,8 +157,8 @@ func (x *Pet) show(s *Entities, e *entity.Entity, byItself bool) {
 	x.looks(s, e, x.down || byItself)
 }
 
-// divide is called when a pet has died. It tells its owner.
-func (x *Pet) divide(s *Entities, e *entity.Entity) { x.mourned(s, e) }
+// mourn is called when a pet has died. It tells its owner.
+func (x *Pet) mourn(s *Entities, e *entity.Entity) { x.mourned(s, e) }
 
 // suffers remembers what killed a pet, and lets the armor fall that nobody has said more about.
 func (x *Pet) suffers(e *entity.Entity, m *Mob, h *Hit) {

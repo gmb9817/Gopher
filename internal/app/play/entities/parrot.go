@@ -143,7 +143,7 @@ func (x *Parrot) show(s *Entities, e *entity.Entity) {
 }
 
 // divide is what a being does right after its death. A parrot lets its owner know.
-func (x *Parrot) divide(s *Entities, e *entity.Entity) { x.mourned(s, e) }
+func (x *Parrot) mourn(s *Entities, e *entity.Entity) { x.mourned(s, e) }
 
 // parrotFlees is panics, but upwards.
 func parrotFlees(rank int8, pace float64) goal {

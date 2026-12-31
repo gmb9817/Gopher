@@ -92,6 +92,7 @@ func (x *Projectile) lasts(set *Settings) int32 {
 type flight struct {
 	gravity, drag, wetDrag float64
 	arrow                  bool                                                        // gets stuck, and falls after it moved
+	whole                  bool                                                        // no pieces of it fly around where it hits
 	breaks                 bool                                                        // spills over everybody around instead of hitting somebody
 	kept                   bool                                                        // only who threw it can take it back
 	burns, large           bool                                                        // is a fireball, and one that others can hit
@@ -133,6 +134,8 @@ func newFlights() map[string]*flight {
 	}
 	trident := arrow("minecraft:trident")
 	trident.wetDrag, trident.kept = trident.drag, true
+	pearl := thrown(0.03, "minecraft:ender_pearl", carries)
+	pearl.whole = true
 	plain, spectral := arrow("minecraft:arrow"), arrow("minecraft:spectral_arrow")
 	plain.taints, spectral.taints = poisons, marks
 	flask := func(gravity float64, name key.Key, lands func(*Entities, *entity.Entity, *Projectile, *entity.Entity)) *flight {
@@ -142,7 +145,7 @@ func newFlights() map[string]*flight {
 	}
 	return map[string]*flight{
 		"Arrow": plain, "SpectralArrow": spectral, "ThrownTrident": trident,
-		"Snowball": thrown(0.03, "minecraft:snowball", nil), "IceBall": thrown(0.03, "minecraft:ice_ball", shatters), "ThrownEgg": thrown(0.03, "minecraft:egg", hatches), "ThrownEnderpearl": thrown(0.03, "minecraft:ender_pearl", carries),
+		"Snowball": thrown(0.03, "minecraft:snowball", nil), "IceBall": thrown(0.03, "minecraft:ice_ball", shatters), "ThrownEgg": thrown(0.03, "minecraft:egg", hatches), "ThrownEnderpearl": pearl,
 		"ThrownExperienceBottle": flask(0.07, "minecraft:experience_bottle", teaches), "ThrownSplashPotion": flask(0.05, "minecraft:splash_potion", splashes),
 		"ThrownLingeringPotion": flask(0.05, "minecraft:lingering_potion", lingers),
 		"SmallFireball":         {drag: ballDrag, wetDrag: wetBallDrag, push: ballPush, burns: true, harm: "minecraft:fireball", fallback: "minecraft:fire_charge", lands: scorches},
@@ -282,7 +285,7 @@ func (x *Projectile) act(w *worker, e *entity.Entity, dst []tick.Intent) []tick.
 			b.Vel.Y -= weight
 		}
 	}
-	im := w.space.Immerse(b, 0)
+	im, dry := w.space.Immerse(b, 0), !x.wet
 	im.Push(&b.Vel, r.fastLava, false)
 	if x.wet = im.Water > 0; im.Lava > 0 {
 		x.Fire = lavaFire
@@ -295,6 +298,11 @@ func (x *Projectile) act(w *worker, e *entity.Entity, dst []tick.Intent) []tick.
 	}
 	if x.flight.harm != "minecraft:wind_charge" {
 		b.Vel.Y = f.carry(b.Vel.Y)
+		dst = w.foams(&f, dst)
+	}
+	if x.wet && dry && e.Age > 0 {
+		loud := splashOf(b.Vel)
+		dst = append(dst, tick.Intent{Kind: tick.Custom, Do: func(*tick.Tick) { w.s.plops(e, loud) }})
 	}
 	if len(x.deeds) > before {
 		dst = append(dst, tick.Intent{Kind: tick.Custom, Do: x.work})
@@ -326,6 +334,13 @@ func (x *Projectile) recoils(s *Entities, e *entity.Entity, speed geom.Vec3, sid
 		b.Rot.Yaw = between180(b.Rot.Yaw + 170 + 20*s.rand.Float32())
 	})
 	x.struck = x.struck[:0]
+}
+
+// plops lets something be heard that falls into water.
+func (s *Entities) plops(e *entity.Entity, loud float32) {
+	if alive(e) {
+		s.play(e, "minecraft:entity.generic.splash", loud, 1+(s.rand.Float32()-s.rand.Float32())*0.4, true)
+	}
 }
 
 // loose reports whether an arrow falls out of its block, because that has changed and nothing else holds it.
@@ -551,7 +566,7 @@ func (s *Entities) strikesAt(e *entity.Entity, x *Projectile, d impact) {
 			s.feeling.Strike(r.Level, h.Block, h.Face, h.At, e)
 		}
 		if s.in(r, e) {
-			if x.flight.harm == "" {
+			if x.flight.harm == "" && !x.flight.breaks && !x.flight.whole {
 				s.show(e, &out.EntityStatus{ID: int32(e.ID), Code: s.known.death})
 			}
 			s.exitAs(e, entity.Discarded, HitTarget)
@@ -606,8 +621,8 @@ func (s *Entities) tellKill(x *Projectile, o, by *entity.Entity) {
 
 // pierce is an arrow that hits a being.
 func (s *Entities) pierce(r *room, e *entity.Entity, x *Projectile, o *entity.Entity, speed geom.Vec3) {
-	immune := false // endermen that cannot jump away
-	if m, ok := o.Logic.(*Mob); ok {
+	immune := false // endermen that find no place to jump to
+	if m, ok := o.Logic.(*Mob); ok && o.Vehicle == 0 {
 		if _, immune = m.Nature.(*Enderman); immune && s.evades(o, m) {
 			return
 		}
