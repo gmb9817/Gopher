@@ -179,6 +179,9 @@ func (l *level) track(p *Publisher, e *entity.Entity) *tracked {
 	kind := &p.data.Entities[e.Type]
 	t.motion.living, t.steers = kind.Is("LivingEntity"), kind.Key == "minecraft:wither"
 	t.motion.start(&e.Body)
+	if g, ok := e.Logic.(glider); ok {
+		g.TakePath() // clients begin at the end of it
+	}
 	if t.owner == nil {
 		e.MetaDirt = 0 // its first viewers get everything
 	}

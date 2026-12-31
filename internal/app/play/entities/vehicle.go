@@ -474,12 +474,20 @@ func (s *Entities) labour(l *tick.Level, id entity.ID) {
 		return
 	}
 	if v, ok := e.Logic.(vessel); ok && v.hull().noticed {
+		if x, ok := v.(*Cart); ok && x.glide != nil && len(x.path) > 1 {
+			s.passes(l, e, x)
+		}
 		if s.isInside(l, id); !alive(e) {
 			return
 		}
 	}
 	if x, ok := e.Logic.(*Cart); ok && !s.runCart(l, e, x) {
 		return
+	}
+	if x, ok := e.Logic.(*Cart); ok && x.glide != nil && x.taking != 0 {
+		if o := l.Ents.ByID(x.taking); alive(o) && !isPlayer(o) && o.Vehicle == 0 {
+			s.Mount(o, e)
+		}
 	}
 	if v, ok := e.Logic.(vessel); ok && v.hull().meets && e.Vehicle == 0 {
 		s.jostle(s.rooms[l.Index], e, v.hull())
@@ -700,11 +708,15 @@ func (s *Entities) exitOf(r *room, rider, vehicle *entity.Entity) geom.Vec3 {
 		}
 		return top
 	}
+	x, _ := vehicle.Logic.(*Cart)
 	gap := float64(v.Size.Width+size.Width)/2 + 0.1
 	for _, turn := range [...]float64{90, -90, 180, 0, 135, -135, 45, -45} {
 		sin, cos := math.Sincos((float64(v.Rot.Yaw) + turn) * math.Pi / 180)
 		for _, up := range [...]float64{0, exitUp, -exitUp} {
 			at := geom.Vec3{X: v.Pos.X - sin*gap, Y: math.Floor(v.Pos.Y+0.5) + up, Z: v.Pos.Z + cos*gap}
+			if x != nil && x.glide != nil {
+				at.X, at.Z = math.Floor(v.Pos.X)+0.5-math.Round(sin), math.Floor(v.Pos.Z)+0.5+math.Round(cos)
+			}
 			at.Y = r.floorBelow(s, at)
 			box := size.At(at)
 			if math.Abs(at.Y-v.Pos.Y) <= exitUp+0.6 && r.space.Free(box, entity.Stance{}) && !s.flooded(r.space, box) {
@@ -1121,6 +1133,11 @@ func (s *Entities) launch(l *tick.Level, kind registry.ID, at geom.Vec3, yaw flo
 		return nil
 	}
 	s.loadVessel(e, e.Extra)
+	if x, ok := e.Logic.(*Cart); ok && x.glide != nil && from.Count > 0 {
+		if x.setOn(s, r, e); costs != nil && s.cartsIn(r, e) {
+			return nil
+		}
+	}
 	if name := s.part(from, namePart); name != nil {
 		e.Set(s.known.customName, &text.Text{Value: name})
 	}
@@ -1144,6 +1161,9 @@ func (s *Entities) loadVessel(e *entity.Entity, c *nbt.Compound) {
 	if info.Is("AbstractMinecart") {
 		x := &Cart{Hull: h, Seat: info.Class == "Minecart"}
 		x.turned, _ = c.Bool("FlippedRotation")
+		if s.glides {
+			x.glide = &glide{}
+		}
 		x.tuning = readTuning(c)
 		x.Fuel, x.Push = number(c, "Fuel", 0), geom.Vec3{X: decimal(c, "PushX", 0), Z: decimal(c, "PushZ", 0)}
 		if x.drag = freeDrag; info.Is("AbstractMinecartContainer") {

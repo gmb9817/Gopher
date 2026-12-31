@@ -252,6 +252,31 @@ func (s *Entities) tellBumps(l *tick.Level, e *entity.Entity, h *Hull) {
 			s.env.Listener.Bumping(e, *x.wall, x.speed)
 		}
 	}
+	c, ok := e.Logic.(*Cart)
+	if !ok || c.glide == nil {
+		return
+	}
+	for _, id := range slices.Clone(c.met) {
+		o := l.Ents.ByID(id)
+		if !alive(e) || !alive(o) {
+			continue
+		}
+		m := bodyOf(o)
+		mounts := m != nil && c.canTake && o.Vehicle == 0 && len(o.Riders) == 0 && o.Body.Size.Width < e.Body.Size.Width && s.seats(e, o, m)
+		if !mounts && !slices.Contains(c.nudge, id) && !slices.Contains(c.felt, id) {
+			continue // it was only near enough to get in, and somebody else did
+		}
+		takes, pushes := mounts, !mounts
+		s.env.Listener.Meeting(e, o, &takes, &pushes)
+		switch {
+		case !alive(e) || !alive(o):
+		case mounts && takes:
+			c.canTake = !s.Mount(o, e)
+		case !pushes || !s.clash(e, o):
+		default:
+			c.meets(e, o)
+		}
+	}
 }
 
 func (Quiet) Wants() Frequent                                  { return 0 }
