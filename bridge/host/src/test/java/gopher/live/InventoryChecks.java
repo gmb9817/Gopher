@@ -26,6 +26,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
@@ -37,6 +38,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -55,6 +57,43 @@ final class InventoryChecks {
 
     private static ItemStack stones(int amount) {
         return new ItemStack(Material.STONE, amount);
+    }
+
+    public static void typesOfPlayerSlots() {
+        Player alice = player("Alice");
+        alice.closeInventory();
+        var mode = alice.getGameMode();
+        try {
+            alice.setGameMode(GameMode.SURVIVAL);
+            InventoryView own = alice.getOpenInventory();
+            same(SlotType.RESULT, own.getSlotType(0));
+            same(SlotType.ARMOR, own.getSlotType(5));
+            same(SlotType.ARMOR, own.getSlotType(8));
+            same(SlotType.CONTAINER, own.getSlotType(9));
+            same(SlotType.CONTAINER, own.getSlotType(35));
+            same(SlotType.QUICKBAR, own.getSlotType(36));
+            same(SlotType.QUICKBAR, own.getSlotType(45));
+            same(SlotType.QUICKBAR, own.getSlotType(47));
+            alice.setGameMode(GameMode.CREATIVE);
+            InventoryView creative = alice.getOpenInventory();
+            same(SlotType.CONTAINER, creative.getSlotType(0));
+            same(SlotType.CONTAINER, creative.getSlotType(5));
+            same(SlotType.CONTAINER, creative.getSlotType(33));
+            same(SlotType.QUICKBAR, creative.getSlotType(34));
+            for (int size : new int[] {9, 27, 54}) {
+                InventoryView chest = alice.openInventory(Bukkit.createInventory(null, size));
+                int first = size + 29;
+                same(0, chest.convertSlot(size + 27));
+                same(SlotType.CONTAINER, chest.getSlotType(first - 1));
+                same(SlotType.QUICKBAR, chest.getSlotType(first));
+                same(SlotType.QUICKBAR, chest.getSlotType(chest.countSlots()));
+                same(SlotType.OUTSIDE, chest.getSlotType(InventoryView.OUTSIDE));
+                alice.closeInventory();
+            }
+        } finally {
+            alice.closeInventory();
+            alice.setGameMode(mode);
+        }
     }
 
     public static void itemsAreAddedAndTaken() {
@@ -499,10 +538,41 @@ final class InventoryChecks {
         same(Material.IRON_HELMET, inventory.getItem(EquipmentSlot.HEAD).getType());
         same(4, inventory.getArmorContents().length);
         same(36, inventory.getStorageContents().length);
-        same(41, inventory.getSize());
+        same(43, inventory.getSize());
+        same(InventoryType.PLAYER.getDefaultSize(), inventory.getSize());
         holds(inventory.getItem(EquipmentSlot.CHEST).isEmpty(), "never null for equipment");
         same(player("Alice"), inventory.getHolder());
         inventory.clear();
+    }
+
+    public static void bodyAndSaddleFollowTheOffHand() {
+        Player alice = player("Alice");
+        PlayerInventory inventory = alice.getInventory();
+        inventory.clear();
+        try {
+            ItemStack body = new ItemStack(Material.IRON_HORSE_ARMOR);
+            ItemStack saddle = new ItemStack(Material.SADDLE);
+            inventory.setExtraContents(new ItemStack[] {stones(1), body, saddle});
+            same(43, inventory.getContents().length);
+            same(3, inventory.getExtraContents().length);
+            same(stones(1), inventory.getItem(40));
+            same(body, inventory.getItem(EquipmentSlot.BODY));
+            same(saddle, inventory.getItem(EquipmentSlot.SADDLE));
+            inventory.setItem(EquipmentSlot.BODY, stones(4));
+            inventory.getExtraContents()[1].setAmount(2);
+            same(stones(2), inventory.getItem(41));
+            inventory.clear(42);
+            same(null, inventory.getExtraContents()[2]);
+            inventory.setItem(EquipmentSlot.SADDLE, saddle);
+            same(saddle, inventory.getContents()[42]);
+            inventory.setExtraContents(new ItemStack[] {stones(3)});
+            same(stones(3), inventory.getItemInOffHand());
+            same(null, inventory.getItem(41));
+            same(null, inventory.getItem(42));
+            fails(IllegalArgumentException.class, () -> inventory.setExtraContents(new ItemStack[4]));
+        } finally {
+            inventory.clear();
+        }
     }
 
     public static void windowsOpenAndClose() {
@@ -519,7 +589,7 @@ final class InventoryChecks {
         same("Menu", view.getTitle());
         same(true, alice.getOpenInventory().getTopInventory().getHolder() == owner);
         same(java.util.List.of(alice), owner.getInventory().getViewers());
-        same(27 + 36, view.countSlots() - 5);
+        same(27 + 43, view.countSlots());
         same(9, view.convertSlot(27));
         same(0, view.convertSlot(54));
         view.setItem(1, stones(3));
@@ -533,6 +603,38 @@ final class InventoryChecks {
         same(null, Bukkit.createInventory(alice, InventoryType.CHEST).getLocation());
         same(0, owner.getInventory().getViewers().size());
         alice.setItemOnCursor(null);
+    }
+
+    public static void playersWearWhatIsInTheirInventory() {
+        Player player = player("Alice");
+        PlayerInventory inventory = player.getInventory();
+        var equipment = player.getEquipment();
+        holds(equipment == inventory, "one player inventory");
+        inventory.clear();
+        try {
+            holds(equipment.getHelmet().isEmpty(), "empty helmet");
+            holds(inventory.getBoots().isEmpty(), "empty boots");
+            same(null, inventory.getItem(39));
+            same(null, equipment.getArmorContents()[3]);
+            equipment.setHelmet(new ItemStack(Material.IRON_HELMET), true);
+            same(Material.IRON_HELMET, inventory.getItem(39).getType());
+            inventory.setItemInOffHand(stones(2));
+            ItemStack held = equipment.getItemInOffHand();
+            inventory.getItem(40).setAmount(3);
+            same(stones(3), held);
+            equipment.setItem(EquipmentSlot.OFF_HAND, stones(4), false);
+            held.setAmount(5);
+            same(stones(4), inventory.getItemInOffHand());
+            same(1.0f, equipment.getHelmetDropChance());
+            same(1.0f, equipment.getDropChance(EquipmentSlot.HAND));
+            fails(UnsupportedOperationException.class, () -> equipment.setHelmetDropChance(0.5f));
+            fails(UnsupportedOperationException.class, () -> equipment.setDropChance(EquipmentSlot.HAND, 0));
+            inventory.setItem(8, stones(2));
+            equipment.clear();
+            holds(inventory.isEmpty(), "the whole inventory was cleared");
+        } finally {
+            inventory.clear();
+        }
     }
 
     public static void blocksOpenTheirWindows() {
