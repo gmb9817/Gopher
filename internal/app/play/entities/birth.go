@@ -218,9 +218,11 @@ func (s *Entities) finish(e *entity.Entity, l *tick.Level, why Reason) {
 
 func (s *Entities) finishOneOf(e *entity.Entity, l *tick.Level, why Reason, lot float64) {
 	m := e.Logic.(*Mob)
-	m.Modify(s.known.followRange, out.Modifier{Key: bonusKey, Amount: (s.rand.Float64() - s.rand.Float64()) * sightBonus, Op: addBase}, false)
-	if s.rand.Float64() < leftHanded {
-		e.Extra.PutBool("LeftHanded", true)
+	if m.kind == nil || !m.kind.alike {
+		m.Modify(s.known.followRange, out.Modifier{Key: bonusKey, Amount: (s.rand.Float64() - s.rand.Float64()) * sightBonus, Op: addBase}, false)
+		if s.rand.Float64() < leftHanded {
+			e.Extra.PutBool("LeftHanded", true)
+		}
 	}
 	at := blockAt(e.Body.Pos)
 	biome := registry.None
