@@ -68,7 +68,7 @@ func (t *thought) wants(x *Villager, c claim) bool {
 // missesPlaces lets a villager give up what it does not get to, or what is no longer there.
 func (t *thought) missesPlaces(x *Villager) {
 	x.late(t)
-	if x.Mind.Hope.Dim != "" && !t.w.s.resting(t.w.room.Level) {
+	if x.Mind.Hope.Dim != "" && t.scheduledDuty() != Rest {
 		x.Mind.lost[hopeClaim] += claimEvery
 	}
 	for _, c := range [...]claim{bellClaim, siteClaim} {

@@ -64,6 +64,7 @@ func TestChildrenSleepByTheirOwnHours(t *testing.T) {
 			return read(path)
 		}
 		learnHours(b.Entities)
+		b.findAttributes()
 		b.place(18, 64, 2, 22, 67, 6, "stone")
 		var folk [4]*Villager
 		for i, at := range [...]geom.BlockPos{{X: 6, Y: 64, Z: 4}, {X: 20, Y: 68, Z: 4}, {X: 6, Y: 64, Z: -26}, {X: 20, Y: 68, Z: -26}} { // two of children, one out of reach

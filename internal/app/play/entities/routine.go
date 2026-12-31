@@ -63,9 +63,10 @@ var (
 
 // customs is what the files of the game say about all villagers.
 type customs struct {
-	length       int64 // of a day
-	adults, kids []shift
-	bed          key.Key // tag of the beds that they sleep in
+	length                 int64 // of a day
+	adults, kids           []shift
+	adultTrack, childTrack bool    // the schedule may omit one age group
+	bed                    key.Key // tag of the beds that they sleep in
 }
 
 func daily() villagerPart {
@@ -82,6 +83,7 @@ func daily() villagerPart {
 // learnHours reads the days of villagers. What the files leave out stays as it is in the game.
 func learnHours(s *Entities) {
 	c := &s.customs
+	c.adultTrack, c.childTrack = false, false
 	c.length, c.adults, c.kids = dayLength, workdays[:], playdays[:]
 	if s.data.Files == nil {
 		return
@@ -110,6 +112,11 @@ func learnHours(s *Entities) {
 		if len(list) > 0 {
 			slices.SortStableFunc(list, func(a, b shift) int { return cmp.Compare(a.from, b.from) })
 			*to = list
+			if to == &c.adults {
+				c.adultTrack = true
+			} else {
+				c.childTrack = true
+			}
 		}
 	}
 }
@@ -207,9 +214,28 @@ func (s *Entities) duty(l *tick.Level, baby bool) Duty {
 	return what
 }
 
+// scheduledDuty includes the activity of the current biome and dimension.
+func (t *thought) scheduledDuty() Duty {
+	c := &t.w.s.customs
+	if t.m.Baby() && !c.childTrack || !t.m.Baby() && !c.adultTrack {
+		return t.w.s.duty(t.w.room.Level, t.m.Baby())
+	}
+	switch t.w.s.busy(t.w.room, t.e) {
+	case "work":
+		return Work
+	case "meet":
+		return Meet
+	case "rest":
+		return Rest
+	case "play":
+		return Play
+	}
+	return Idle
+}
+
 // dutyOf is duty for a villager, who idles without a block to work at or a bell to meet at.
 func (t *thought) dutyOf(x *Villager) Duty {
-	what := t.w.s.duty(t.w.room.Level, t.m.Baby())
+	what := t.scheduledDuty()
 	if what == Work && x.Mind.Site.Dim == "" || what == Meet && x.Mind.Bell.Dim == "" {
 		return Idle
 	}
@@ -218,7 +244,7 @@ func (t *thought) dutyOf(x *Villager) Duty {
 
 // needs reports whether it is the time of the day at which villagers go to what they have claimed.
 func (t *thought) needs(c claim) bool {
-	switch now := t.w.s.duty(t.w.room.Level, t.m.Baby()); c {
+	switch now := t.scheduledDuty(); c {
 	case homeClaim:
 		return now == Rest
 	case bellClaim:

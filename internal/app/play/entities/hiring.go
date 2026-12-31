@@ -74,7 +74,7 @@ func (t *thought) within(at geom.BlockPos, reach float64) bool {
 func villagerApplies(rank int8) goal {
 	seeks := func(t *thought) bool {
 		at, ok := t.workplace(t.villager())
-		return ok && !t.within(at, jobReach) && !t.w.s.resting(t.w.room.Level)
+		return ok && !t.within(at, jobReach) && t.scheduledDuty() != Rest
 	}
 	return farmRarely(claimEvery, goal{rank: rank, uses: walks, begin: func(t *thought) bool {
 		return seeks(t) && t.villager().Mind.Hope.Dim != "" && t.mayLook() && t.heads(t.villager(), hopeClaim, jobPace)
@@ -86,7 +86,7 @@ func reports(t *thought, x *Villager) {
 	if x.Mind.Hope.Dim == "" && x.Mind.Site.Dim == "" || t.m.Baby() || t.e.Age < x.seeks.asks || x.customer != 0 {
 		return
 	}
-	if at, ok := t.workplace(x); ok && t.within(at, jobReach) && !t.w.s.resting(t.w.room.Level) {
+	if at, ok := t.workplace(x); ok && t.within(at, jobReach) && t.scheduledDuty() != Rest {
 		t.plan(deed{do: takesJob, at: middle(at)})
 	}
 }
@@ -96,7 +96,7 @@ func takesJob(s *Entities, e *entity.Entity, m *Mob, d *deed) {
 	state, _ := r.Blocks.Get(at)
 	kind := s.book.Kind(state)
 	x.seeks.asks = e.Age + jobEvery
-	if !s.employs(kind, x) || s.resting(r.Level) || x.raided(e) || !s.takes(e, x, siteClaim, at) {
+	if !s.employs(kind, x) || s.restingAt(r, e) || x.raided(e) || !s.takes(e, x, siteClaim, at) {
 		return
 	}
 	if job := s.jobAt(kind); job != x.Job {
