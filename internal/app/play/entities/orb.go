@@ -16,6 +16,7 @@ const (
 	orbGravity = 0.03
 	orbHealth  = 5
 	orbBounce  = -0.4
+	orbTouch   = 2 * boxMargin
 	orbReach   = 8.0 // blocks from which a player attracts orbs
 	orbPull    = 0.1
 	orbScan    = 20 // ticks between looks for equal orbs
@@ -133,7 +134,7 @@ func (o *Orb) act(w *worker, e *entity.Entity, dst []tick.Intent) []tick.Intent 
 	}
 	im := w.fluidsAround(b, s.Types.Info(e.Type).Eye)
 	dst = w.smoulder(e, &n.drift, &im, dst)
-	stuck := w.space.Blocked(b.Box())
+	stuck := w.space.Blocked(b.Box()) || w.space.Caught(entity.Grow(b.Box(), orbTouch, orbTouch, orbTouch), e) // also at one that it lies on
 	if im.EyesWet {
 		b.Vel = geom.Vec3{X: b.Vel.X * waterDrag, Y: min(b.Vel.Y+buoyancy, floatSpeed), Z: b.Vel.Z * waterDrag}
 	} else if !stuck {
@@ -150,7 +151,7 @@ func (o *Orb) act(w *worker, e *entity.Entity, dst []tick.Intent) []tick.Intent 
 	if n.target == 0 && stuck {
 		next := b.Box()
 		next.Min, next.Max = plus(next.Min, b.Vel), plus(next.Max, b.Vel)
-		if w.space.Blocked(next) {
+		if w.space.Blocked(next) || w.space.Caught(next, e) {
 			w.escape(e, b)
 		}
 	}
